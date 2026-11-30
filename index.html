@@ -651,7 +651,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v76</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v77</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -765,6 +765,15 @@
             <option value="browser">Voix du téléphone</option>
           </select></label>
           <label>Voix naturelle <select id="aiVoice">
+            <optgroup label="Nouvelles voix Mistral (plus naturelles, parlent vite)">
+            <option value="voice_3141">Camille · fille, naturelle</option>
+            <option value="voice_592">Marie · femme, douce</option>
+            <option value="voice_3137">Manon · fille, vive</option>
+            <option value="voice_589">Léa · femme, claire</option>
+            <option value="fr_marie_happy">Marie joyeuse · très expressive</option>
+            <option value="custom">Ma voix enregistrée (clonée)</option>
+            </optgroup>
+            <optgroup label="Anciennes voix OpenAI (s’arrêtent le 6 janvier 2027)">
             <option value="ash">Ash · garçon dynamique</option>
             <option value="cedar">Cedar · garçon, très naturel</option>
             <option value="marin">Marin · fille, très naturelle</option>
@@ -775,7 +784,10 @@
             <option value="alloy">Alloy · neutre</option>
             <option value="coral">Coral · fille chaleureuse</option>
             <option value="nova">Nova · fille douce</option>
+            </optgroup>
           </select></label>
+          <label id="customVoiceRow" style="display:none">Identifiant de la voix enregistrée (Mistral) <input id="customVoiceInput" type="text" autocomplete="off" spellcheck="false" placeholder="ex. 1a2b3c4d-…"></label>
+          <p class="note">Les voix Mistral demandent la clé MISTRAL_API_KEY dans Supabase. Si Mistral ne répond pas, Léo parle tout seul avec une voix OpenAI. Mets le rythme vers la droite pour qu'il parle encore plus vite.</p>
           <label>Rythme de parole (calme ← → vif) <input id="rateInput" type="range" min="0.8" max="1.3" step="0.05"></label>
           <label>Volume de Léo (très bas ← → fort) <input id="volInput" type="range" min="0.05" max="1" step="0.05"></label>
           <label class="check"><input type="checkbox" id="bargeInput"><span>Couper la parole à Léo en disant « stop », « attends », « chut » ou « tais-toi ». Pendant qu'il parle, Léo n'écoute QUE ces mots-là : il ne peut pas se répondre à lui-même.</span></label>
@@ -916,9 +928,15 @@
   let profiles = readJSON(PROFILES_KEY, []);
   if (!Array.isArray(profiles)) profiles = [];
   let settings = Object.assign({ autoRead: true, voiceMode: "openai", aiVoice: "ash", voiceURI: "", rate: 1, strict: true, pin: "", intime: "parents", magie: "garder", email: "", emailPass: "", daily: true }, readJSON(SETTINGS_KEY, {}));
-  if (settings.v !== 7 && settings.v !== 14) {
+  // v77 : corrigé, cette remise à zéro effaçait la voix choisie à chaque ouverture
+  if (settings.v !== 7 && settings.v !== 14 && settings.v !== 15) {
     settings.aiVoice = "ash";
     settings.voiceMode = "openai";
+  }
+  if (!settings.v77voice) {
+    if (!String(settings.aiVoice).startsWith("voice_") && !String(settings.aiVoice).startsWith("fr_marie") && settings.aiVoice !== "custom") settings.aiVoice = "voice_3141";
+    settings.v77voice = 1;
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
   }
   if (settings.v !== 15) {
     settings.rate = 1;
@@ -2907,6 +2925,12 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       return r;
     };
   }
+  // v77 : voix Mistral clonée : l'identifiant est saisi dans l'espace parent
+  function realVoice(v, custom) {
+    if (v !== "custom") return v;
+    const id = String(custom !== void 0 ? custom : settings.customVoice || "").trim();
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || /^voice_\d{1,6}$/.test(id) ? id : "voice_3141";
+  }
   function ttsRequest(seg, voice, style) {
     return fetchWithTimeout(TTS_URL, {
       method: "POST",
@@ -3143,7 +3167,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function prefetchSpeech(text) {
     if (settings.voiceMode !== "openai" || !canStreamVoice()) return;
     const t = speechText(text, "fr");
-    if (t) cachedTts({ lang: "fr", t: t.trim() }, settings.aiVoice).catch(() => {
+    if (t) cachedTts({ lang: "fr", t: t.trim() }, realVoice(settings.aiVoice)).catch(() => {
     });
   }
   async function speakInner(text, opts = {}) {
@@ -3169,7 +3193,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     segs.splice(16);
     if (!segs.length) return;
     const mode = opts.voiceMode || settings.voiceMode;
-    const aiVoice = opts.aiVoice || settings.aiVoice;
+    const aiVoice = realVoice(opts.aiVoice || settings.aiVoice, opts.customVoice);
     const voiceURI = opts.voiceURI !== void 0 ? opts.voiceURI : settings.voiceURI;
     const rate = Number(opts.rate || settings.rate) || 1;
     let done = 0;
@@ -4271,6 +4295,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     $("volStableInput").checked = settings.volStable2 === true;
     $("voiceMode").value = settings.voiceMode;
     $("aiVoice").value = settings.aiVoice;
+    $("customVoiceInput").value = settings.customVoice || "";
+    $("customVoiceRow").style.display = settings.aiVoice === "custom" ? "" : "none";
     $("settingsDialog").showModal();
   }
   const lines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean).slice(-MAX_MEMORY_ITEMS);
@@ -4304,6 +4330,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     settings.voiceURI = $("voiceSelect").value;
     settings.voiceMode = $("voiceMode").value;
     settings.aiVoice = $("aiVoice").value;
+    settings.customVoice = $("customVoiceInput").value.trim();
     settings.rate = Number($("rateInput").value) || 1;
     settings.vol = Math.min(1, Math.max(0.05, Number($("volInput").value) || 0.6));
     settings.bargeIn = $("bargeInput").checked;
@@ -4332,12 +4359,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     $("mailStatus").textContent = r.ok ? "✅ Mail envoyé ! Regarde aussi dans les spams la première fois." : "⚠️ Envoi impossible : " + r.error;
   });
   $("changeEmail").addEventListener("click", () => openSetup("change"));
+  $("aiVoice").addEventListener("change", () => {
+    $("customVoiceRow").style.display = $("aiVoice").value === "custom" ? "" : "none";
+  });
   $("testVoice").addEventListener("click", () => {
     unlockSpeech();
     $("voiceTestStatus").textContent = $("voiceMode").value === "openai" ? "Chargement de la voix…" : "";
     speak("Bonjour ! Je suis Léo, ton professeur. Combien font 7 × 8 ? En anglais, on dit <en>Hello, how are you?</en>", {
       voiceMode: $("voiceMode").value,
       aiVoice: $("aiVoice").value,
+      customVoice: $("customVoiceInput").value,
       voiceURI: $("voiceSelect").value,
       rate: Number($("rateInput").value) || 1.2,
       test: true
