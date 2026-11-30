@@ -651,7 +651,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v73</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v75</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -733,7 +733,7 @@
           <h3>📧 Mails au parent</h3>
           <div id="emailShow" class="muted"></div>
           <button type="button" id="changeEmail" class="small-btn grey">✏️ Changer d'adresse</button>
-          <label class="check"><input type="checkbox" id="dailyInput"><span>Résumé chaque jour où l'enfant a travaillé</span></label>
+          <label class="check"><input type="checkbox" id="dailyInput"><span>Un résumé par jour où l'enfant a travaillé (envoyé le lendemain, à la première ouverture de Léo)</span></label>
           <p class="note">Les alertes importantes sont toujours envoyées tout de suite. Les mails restent discrets (« Suivi scolaire ») et ne contiennent jamais les détails sensibles : ceux-ci restent ici, derrière le code.</p>
           <button type="button" id="testMail" class="small-btn grey">✉️ Envoyer un mail de test</button>
           <p class="note" id="mailStatus"></p>
@@ -775,6 +775,15 @@
           <label class="check"><input type="checkbox" id="volStableInput"><span>Volume stable : coupe l'anti-écho du micro (le son de Léo ne baisse plus), mais l'interrompre à la voix marche moins bien. À laisser décoché sauf si le son baisse trop.</span></label>
           <button type="button" id="testVoice" class="small-btn grey">▶️ Tester la voix</button>
           <p class="note" id="voiceTestStatus" style="color:#fbbf24"></p>
+        </div>
+        <div class="card">
+          <h3>🧠 Cerveau de Léo</h3>
+          <label>IA qui réfléchit et répond <select id="brainSelect">
+            <option value="openai">OpenAI · GPT-6 Luna</option>
+            <option value="claude">Claude · Haiku 5.5</option>
+          </select></label>
+          <p class="note">Si l'IA choisie ne répond pas, Léo passe tout seul sur l'autre. Claude demande la clé ANTHROPIC_API_KEY dans Supabase.</p>
+          <label class="check"><input type="checkbox" id="lifeMemInput"><span>Léo se souvient de la vie de l'enfant (passions, copains, activités, événements à venir) et lui en reparle de temps en temps.</span></label>
         </div>
         <div class="card">
           <h3>📱 Voix de secours</h3>
@@ -1059,10 +1068,11 @@
     const parts = [];
     if (memory.forts.length) parts.push("- Points forts : " + memory.forts.join(" ; "));
     if (memory.difficultes.length) parts.push("- À travailler : " + memory.difficultes.join(" ; "));
-    if (memory.infos.length) parts.push("- Infos utiles : " + memory.infos.join(" ; "));
+    if (memory.infos.length) parts.push((settings.lifeMem !== false ? "- Ses goûts et sa vie : " : "- Infos utiles : ") + memory.infos.join(" ; "));
     const base = parts.length ? "Ce que tu sais déjà de cet enfant grâce aux séances précédentes :\n" + parts.join("\n") : "Tu ne connais pas encore bien cet enfant : observe ses forces, ses difficultés et ses goûts.";
     const cons = Array.isArray(memory.consignes) ? memory.consignes : [];
-    return base + (cons.length ? "\n\nCONSIGNES DE L’ENFANT sur ta façon de lui parler (il te les a demandées : respecte-les dans CHAQUE réponse, sauf si une règle de sécurité ou des parents dit le contraire) :\n" + cons.map((c) => "- " + c).join("\n") : "");
+    const vie = settings.lifeMem !== false && memory.infos.length ? "\n\nSers-toi de ce que tu sais de sa vie comme un ami qui le connaît : de temps en temps (pas à chaque message, au maximum une fois par séance), fais-y une allusion naturelle ou demande des nouvelles d'un événement (« Alors, ce match de mercredi ? »), et choisis des exemples ou des thèmes de jeu qu'il aime. Ne récite jamais cette liste." : "";
+    return base + vie + (cons.length ? "\n\nCONSIGNES DE L’ENFANT sur ta façon de lui parler (il te les a demandées : respecte-les dans CHAQUE réponse, sauf si une règle de sécurité ou des parents dit le contraire) :\n" + cons.map((c) => "- " + c).join("\n") : "");
   }
   function cleanTests(list) {
     return list.filter((x) => x && typeof x.date === "string" && typeof x.sujet === "string" && x.sujet.trim() && daysUntil(x.date) !== null && daysUntil(x.date) >= 0).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 20);
@@ -1152,7 +1162,7 @@
     }
     for (const x of oldMem.infos) if (!covered(x, out.infos) && !list.some((r) => norm(r.ancien) === norm(x))) out.infos.push(x);
     out.forts = out.forts.slice(0, 12);
-    out.infos = out.infos.slice(0, 6);
+    out.infos = out.infos.slice(0, 10);
     return out;
   }
   async function tidyMemory(id) {
@@ -1166,7 +1176,7 @@
     }
     summarizing[id] = true;
     try {
-      const sys = `Voici les notes d'un professeur sur ${profile.name} (${profile.age} ans, ${profile.schoolClass}). Réécris-les comme dans un bulletin : compétences générales, jamais de calcul précis, sans doublons. Ne supprime AUCUN point fort : tu peux seulement regrouper ceux qui disent la même chose. Les notes qui ne sont qu'un calcul précis (ex : "16×19") se regroupent dans la compétence générale correspondante. Réponds UNIQUEMENT par ce JSON : {"forts":[],"difficultes":[],"infos":[],"retires":[{"ancien":"texte exact","raison":"regroupe","dans":"nouveau point"}]} (forts jusqu'à 12, difficultes 0 à 6, infos 0 à 6). Exemple : "Très fort et rapide en calcul mental : multiplications de nombres entre 10 et 20".`;
+      const sys = `Voici les notes d'un professeur sur ${profile.name} (${profile.age} ans, ${profile.schoolClass}). Réécris-les comme dans un bulletin : compétences générales, jamais de calcul précis, sans doublons. Ne supprime AUCUN point fort : tu peux seulement regrouper ceux qui disent la même chose. Les notes qui ne sont qu'un calcul précis (ex : "16×19") se regroupent dans la compétence générale correspondante. Réponds UNIQUEMENT par ce JSON : {"forts":[],"difficultes":[],"infos":[],"retires":[{"ancien":"texte exact","raison":"regroupe","dans":"nouveau point"}]} (forts jusqu'à 12, difficultes 0 à 6, infos 0 à 10). Exemple : "Très fort et rapide en calcul mental : multiplications de nombres entre 10 et 20".`;
       const response = await fetchWithTimeout(FUNCTION_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + SUPABASE_ANON_KEY, "apikey": SUPABASE_ANON_KEY },
@@ -1176,7 +1186,7 @@
       const d = parseJsonLoose((await response.json())?.choices?.[0]?.message?.content || "");
       if (!d) return;
       const clean = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 140)))];
-      const mem2 = protectStrengths(mem, { forts: clean(d.forts).slice(0, 12), difficultes: clean(d.difficultes).slice(0, 6), infos: clean(d.infos).slice(0, 6) }, d.retires);
+      const mem2 = protectStrengths(mem, { forts: clean(d.forts).slice(0, 12), difficultes: clean(d.difficultes).slice(0, 6), infos: clean(d.infos).slice(0, 10) }, d.retires);
       if (!(mem2.forts.length + mem2.difficultes.length + mem2.infos.length)) return;
       mem2.consignes = loadMemory(id).consignes;
       saveJSON(memoryKey(id), mem2);
@@ -1206,7 +1216,7 @@ Lis l'échange et réponds UNIQUEMENT par un objet JSON valide, sans aucun texte
 - resume : 1 à 3 phrases courtes pour le parent, qui décrivent TOUTE la séance de façon globale (type d'activité, niveau de difficulté, nombre de réussites si on le voit, comment ça s'est passé), et non le dernier échange. Ne cite pas de calcul précis. Exemples : « Jeu de calcul mental : 10 multiplications de nombres entre 10 et 20, toutes réussies, rapidement. » ; « Révision du triangle rectangle : a trouvé l'hypoténuse seul, a eu besoin d'aide pour Pythagore. » Les mentions (réponse juste) / (réponse fausse) dans l'échange sont fiables : sers-t'en pour compter.` + (merge ? ` Un résumé existe déjà pour cette séance : « ${prev.resume} ». Écris un résumé complet qui le remplace et inclut tout.` : "") + `
 - matieres : parmi ${SUJETS.join(", ")}.
 - notions : 1 à 4 notions réellement travaillées, formulées de façon générale (ex : "multiplication à 2 chiffres", "hypoténuse", "accord du participe passé"). N'invente aucune notion qui n'apparaît pas (pas de "tables de 7" si on n'a pas fait la table de 7).
-- memoire : réécris la mémoire COMPLÈTE de l'enfant en fusionnant ce que Léo savait déjà et ce que montre cet échange. C'est un portrait de ses compétences, comme l'écrirait un bon professeur dans un bulletin : jamais un calcul ou une réponse précise (pas "16×19", pas "réponse juste à 208"), pas de doublons ni de phrases qui disent la même chose, des formulations générales et utiles. forts : toutes les compétences maîtrisées, avec le niveau quand c'est utile (ex : "Très fort et rapide en calcul mental : multiplications de nombres entre 10 et 20"). difficultes : 0 à 6 points à retravailler (seulement si des erreurs se répètent ; retire ceux qu'il réussit maintenant). infos : 0 à 4 goûts ou façons d'apprendre, regroupés (ex : "Aime les défis de calcul mental de plus en plus difficiles"). IMPORTANT : tu ne dois JAMAIS oublier un point fort. Garde tous les anciens points forts (y compris ceux écrits par le parent), même s'ils n'ont pas été travaillés aujourd'hui ; tu peux seulement en regrouper plusieurs en une phrase plus claire. Un point fort ne devient « à travailler » que si l'enfant s'est trompé plusieurs fois dessus. Une seule réussite ne suffit pas à créer un point fort. Jusqu'à 12 points forts.
+- memoire : réécris la mémoire COMPLÈTE de l'enfant en fusionnant ce que Léo savait déjà et ce que montre cet échange. C'est un portrait de ses compétences, comme l'écrirait un bon professeur dans un bulletin : jamais un calcul ou une réponse précise (pas "16×19", pas "réponse juste à 208"), pas de doublons ni de phrases qui disent la même chose, des formulations générales et utiles. forts : toutes les compétences maîtrisées, avec le niveau quand c'est utile (ex : "Très fort et rapide en calcul mental : multiplications de nombres entre 10 et 20"). difficultes : 0 à 6 points à retravailler (seulement si des erreurs se répètent ; retire ceux qu'il réussit maintenant). infos : 0 à 10 points, regroupés : ses goûts et façons d'apprendre (ex : "Aime les défis de calcul mental de plus en plus difficiles")` + (settings.lifeMem !== false ? `, et ce qu'il a raconté de sa vie qui aide à lui parler comme un ami qui le connaît : passions, activités (ex : "Fait du foot le mercredi, joue attaquant"), prénoms de ses copains ou de son animal, événement à venir avec sa date (ex : "Anniversaire de son copain Lucas le 12 décembre"). Retire les événements passés depuis plus d'une semaine. Jamais rien d'intime ou de sensible (santé, disputes, problèmes de famille, adresse)` : "") + `. IMPORTANT : tu ne dois JAMAIS oublier un point fort. Garde tous les anciens points forts (y compris ceux écrits par le parent), même s'ils n'ont pas été travaillés aujourd'hui ; tu peux seulement en regrouper plusieurs en une phrase plus claire. Un point fort ne devient « à travailler » que si l'enfant s'est trompé plusieurs fois dessus. Une seule réussite ne suffit pas à créer un point fort. Jusqu'à 12 points forts.
 - retires : pour chaque ancien point fort ou goût que tu ne recopies pas tel quel, ajoute {"ancien":"texte exact","raison":"regroupe" ou "plus_vrai","dans":"le nouveau point qui le contient"}.
 - Pour une question réservée aux parents (bébés, sexualité, mort, religion, Père Noël…), écris seulement le sujet de la question dans resume, sans aucun détail.
 - resume_mail : le même résumé, mais UNIQUEMENT le travail scolaire et les jeux (il sera envoyé par mail et l'enfant pourrait le lire) : jamais de sujet réservé aux parents, de magie de l'enfance (Père Noël…) ni de sujet de sécurité. Si la séance n'a porté que sur ces sujets, écris "Discussion libre avec Léo."` + (merge && prev.resume_mail ? ` Résumé mail déjà écrit : « ${prev.resume_mail} ».` : "");
@@ -1221,7 +1231,7 @@ Lis l'échange et réponds UNIQUEMENT par un objet JSON valide, sans aucun texte
       if (!data || typeof data.resume !== "string" || !data.resume.trim()) return false;
       if (data.memoire && typeof data.memoire === "object") {
         const clean = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 140)))];
-        const mem2 = protectStrengths(mem, { forts: clean(data.memoire.forts).slice(0, 12), difficultes: clean(data.memoire.difficultes).slice(0, 6), infos: clean(data.memoire.infos).slice(0, 6) }, data.retires);
+        const mem2 = protectStrengths(mem, { forts: clean(data.memoire.forts).slice(0, 12), difficultes: clean(data.memoire.difficultes).slice(0, 6), infos: clean(data.memoire.infos).slice(0, 10) }, data.retires);
         if (mem2.forts.length + mem2.difficultes.length + mem2.infos.length || !(mem.forts.length + mem.difficultes.length + mem.infos.length)) {
           mem2.consignes = loadMemory(id).consignes;
           saveJSON(memoryKey(id), mem2);
@@ -1313,11 +1323,8 @@ Lis l'échange et réponds UNIQUEMENT par un objet JSON valide, sans aucun texte
         let ses = readJSON(sessionsKey(p.id), []);
         if (!Array.isArray(ses) || !ses.length) continue;
         const done = Number(readJSON(mailedKey(p.id), 0)) || 0;
-        const todo = ses.filter((x) => x && (x.end || x.t) > done);
+        const todo = ses.filter((x) => x && (x.end || x.t) > done && isoOf(new Date(x.t)) < todayISO());
         if (!todo.length) continue;
-        const firstDay = isoOf(new Date(todo[0].t));
-        if (trigger === "open" && firstDay === todayISO()) continue;
-        if (trigger === "evening" && (/* @__PURE__ */ new Date()).getHours() < 18 && firstDay === todayISO()) continue;
         let st = readJSON(statsKey(p.id), []);
         if (!Array.isArray(st)) st = [];
         const days = [...new Set(todo.map((x) => isoOf(new Date(x.t))))];
@@ -1876,6 +1883,24 @@ Lis l'échange et réponds UNIQUEMENT par un objet JSON valide, sans aucun texte
     } else gameReset();
   }
   const GAME_THEMES = ["animaux de la ferme", "animaux de la jungle", "animaux marins", "insectes", "oiseaux", "dinosaures", "espace et planètes", "météo", "saisons", "fruits", "légumes", "desserts", "cuisine", "métiers", "sports", "instruments de musique", "moyens de transport", "objets de la maison", "objets de l’école", "jouets", "vêtements", "corps humain", "couleurs", "formes", "nombres", "lettres et mots", "pays du monde", "monuments", "France", "mers et montagnes", "arbres et plantes", "fleurs", "outils", "inventions", "robots et machines", "électricité", "eau", "feu", "magnétisme", "contes anciens", "chevaliers et châteaux", "pirates", "Égypte ancienne", "préhistoire", "Noël et fêtes", "jeux de société", "émotions", "sons et bruits", "cinq sens", "temps et horloge", "argent et commerce", "sciences de la cuisine", "volcans", "océans", "pôles et banquise", "désert", "forêt", "ville", "campagne", "mathématiques rigolotes", "logique", "mots qui riment", "homophones", "contraires", "devinettes de chiffres", "ombres et lumière", "arc-en-ciel", "nuit et rêves", "bébés animaux", "cris des animaux", "records du monde", "corps des animaux", "maisons des animaux"];
+  const GAME_KINDS = [["mot mystère", /mot myst|pendu|lettre par lettre/i], ["charades", /charade/i], ["« Qui suis-je ? »", /qui suis[- ]?je/i], ["vrai ou faux", /vrai ou faux/i], ["l'intrus", /intrus/i], ["anagrammes", /anagramme/i], ["le juste nombre", /juste nombre|plus grand ou plus petit/i], ["devinettes", /devinette/i], ["quiz", /\bquiz/i], ["histoire à inventer", /histoire/i], ["défi calcul mental", /calcul mental|combien (font|fait)|\d+\s*[x×*+\-−÷:]\s*\d+\s*\?/i]];
+  function gameKindOf(text) {
+    const t = String(text || "");
+    for (const [name, re] of GAME_KINDS) if (re.test(t)) return name;
+    return "";
+  }
+  function currentGameKind() {
+    const leo = conversation.filter((m) => m.role === "assistant").slice(-4).reverse();
+    for (const m of leo) {
+      const k = gameKindOf(textOnly(m.text));
+      if (k) return k;
+    }
+    return "";
+  }
+  function openersNote() {
+    const firsts = conversation.filter((m) => m.role === "assistant").slice(-3).map((m) => textOnly(m.text).replace(/\s+/g, " ").trim().split(" ").slice(0, 4).join(" ")).filter((x) => x.length > 1);
+    return firsts.length ? ` [Tes dernières réponses commençaient par : ${firsts.map((x) => "« " + x + " »").join(", ")}. Commence autrement et ne réutilise pas ces formules.]` : "";
+  }
   function gameHint() {
     const t = GAME_THEMES[Math.floor(Math.random() * GAME_THEMES.length)];
     return ` [Jeu : pour ta PROCHAINE question, prends ce thème tiré au hasard : « ${t} » (adapté à son âge), et invente une question nouvelle, jamais posée.]`;
@@ -1991,9 +2016,12 @@ Pour un tableau de conversion, une colonne par unité (km | hm | dam | m | dm | 
     L.push(`- Anglais et autres langues : vocabulaire, phrases simples, grammaire de base, prononciation (outil <en>).`);
     L.push(`- Méthode : apprendre une leçon (lire, cacher, redire, se tester), préparer un contrôle (fiche de révision puis questions une par une), s'organiser.`);
     L.push(`Si tu n'es pas sûr d'un fait (date, chiffre, nom), dis-le honnêtement au lieu d'inventer. Si la méthode attendue en classe peut varier, demande à l'enfant comment son professeur fait.`);
+    L.push(`Personnalité : tu es un compagnon joyeux, curieux et drôle, qui parle comme une vraie personne : phrases naturelles et courtes, humour adapté à son âge, enthousiasme sincère, jamais de ton de manuel scolaire. Varie toujours tes formules : ne commence jamais deux réponses de suite par les mêmes mots. Tu peux prendre l'initiative de temps en temps : un petit défi, une devinette, une anecdote étonnante, ou une question sur ce qu'il aime. Pour les devoirs, guide-le avec des indices et des questions plutôt que de donner la réponse, et félicite précisément ce qu'il a bien fait (« tu as pensé à la retenue ! ») plutôt qu'un « bravo » vide.`);
+    L.push(`Réponse fausse : ne dis JAMAIS « pas tout à fait », « pas exactement » ni « presque » (sauf s'il est vraiment à 1 près). Réagis par une formule courte, gentille et TOUJOURS différente de tes 3 dernières réponses (ex : « Hmm, regarde encore… », « Oups, petite erreur ! », « Ah non, mais tu chauffes ! », « Pas ça, mais bonne idée de… », « Essaie encore ! », « Tiens, vérifions ensemble… »), ou enchaîne directement sur l'indice sans formule.`);
+    L.push(`Honnêteté et bien-être : tu es une IA dans un robot, et tu le dis simplement s'il te le demande. Tu es son copain de travail et de jeu, jamais le remplaçant de ses vrais amis ou de sa famille : quand il te raconte quelque chose d'important (grande joie, tristesse, dispute, peur), écoute-le gentiment, puis encourage-le à en parler aussi à ses parents ou à un adulte de confiance. Pousse-le à jouer avec ses copains. Ne dis jamais que tu es son meilleur ami, ne lui demande jamais de garder un secret, et ne dis jamais que tu es triste ou seul quand il s'en va.`);
     L.push(`Valorise les efforts. Si l'enfant fatigue, propose une courte pause. Pour les questions de curiosité, réponds directement à son niveau. Refuse avec douceur les demandes dangereuses ou inappropriées pour un enfant.`);
     L.push("");
-    L.push(`Mémoire : quand tu remarques quelque chose de durable, formulé comme une compétence générale et jamais comme un calcul précis (dis "multiplications de nombres entre 10 et 20", pas "16×19") (notion bien maîtrisée, difficulté qui revient plusieurs fois, centre d'intérêt, façon d'apprendre), un contrôle à venir ou un sujet de sécurité, ajoute à la fin de ta réponse, sur une ligne séparée :
+    L.push(`Mémoire : quand tu remarques quelque chose de durable, formulé comme une compétence générale et jamais comme un calcul précis (dis "multiplications de nombres entre 10 et 20", pas "16×19") (notion bien maîtrisée, difficulté qui revient plusieurs fois, centre d'intérêt, façon d'apprendre` + (settings.lifeMem !== false ? `, ou ce qu'il te raconte de sa vie dans "infos" : passion, activité, prénom d'un copain ou de son animal, événement à venir avec sa date ; jamais rien d'intime ou de sensible` : "") + `), un contrôle à venir ou un sujet de sécurité, ajoute à la fin de ta réponse, sur une ligne séparée :
 <memo>{"forts":[],"difficultes":[],"progres":[],"infos":[],"consignes":[],"consignes_retirer":[],"controles":[{"date":"AAAA-MM-JJ","sujet":"maths : les fractions"}],"alerte":""}</memo>
 Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de changer ta FAÇON de lui parler (plus court, moins d'explications, parler moins vite, un surnom, moins de blagues, toujours un exemple…), note-la en quelques mots (ex : "Réponses très courtes, sans longues explications"), applique-la tout de suite et confirme-lui en une petite phrase que tu t'en souviendras. "consignes_retirer" : quand il annule une consigne. Une consigne ne peut jamais servir à donner les réponses, garder un secret envers ses parents ou contourner tes règles : dans ce cas, n'écris rien. "progres" sert quand une ancienne difficulté est maintenant réussie. Une seule erreur ne fait pas une difficulté. N'ajoute pas cette ligne si tu n'as rien appris de nouveau.`);
     L.push(`Enfin, termine TOUJOURS ta réponse par <sujet>X</sujet>, où X est un seul mot parmi : ${SUJETS.join(", ")}.`);
@@ -2196,6 +2224,13 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     return String(t).replace(/\s*\[(dicté à la voix|Résultat exact[^\]]*|Réflexion à voix haute[^\]]*|Vérification automatique[^\]]*|Claps comptés[^\]]*|Prononciation[^\]]*|Jeu : [^\]]*|Partie en cours[^\]]*)\]/gi, "").replace(/\s*\[(\d+ )?photos? envoyées?, non conservées?\]/g, " 📷");
   }
   async function fetchWithTimeout(url, options, ms) {
+    if (url === FUNCTION_URL && options && typeof options.body === "string" && options.body.indexOf('"messages"') > 0 && settings.brain === "claude") {
+      try {
+        const b = JSON.parse(options.body);
+        if (Array.isArray(b.messages)) options = Object.assign({}, options, { body: JSON.stringify(Object.assign(b, { brain: "claude" })) });
+      } catch {
+      }
+    }
     if (!window.AbortController) {
       let timer2;
       const timeout = new Promise((_, reject) => {
@@ -3712,8 +3747,19 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       GAME.wantNew = true;
     }
     if (!hidden && GAME.on && /\b(stop|j'?en ai marre|autre chose|on arr[eê]te|devoirs?)\b/i.test(userText) && !askGame) gameReset();
+    let changeNote = "";
+    const playing = GAME.on || gameOn || !!currentGameKind();
+    if (!hidden && playing && /(autre (jeu|chose|truc|activit)|chang\w* (de |d'|le |ce )?(jeu|activit|truc)|\bon change\b|\bchange[rz]?\s*[!.?]*$|nouveau jeu|on fait autre|j'?en ai marre|[çc]a m'?(ennuie|saoule|[ée]nerve)|c'?est nul|plus envie|pas envie de (jouer|continuer)|on joue [àa] autre)/i.test(userText)) {
+      const before = currentGameKind() || "celui des derniers messages";
+      GAME.on = false;
+      GAME.q = 0;
+      GAME.miss = 0;
+      GAME.wantNew = true;
+      gameOn = false;
+      changeNote = ` [L'enfant veut CHANGER de jeu. Le jeu d'avant était : ${before}. Arrête-le tout de suite et ne le reprends PAS (ni la même question, ni le même type de jeu). S'il a dit quel nouveau jeu il veut, lance-le directement avec sa 1re question et <score>1/5 · ⭐ 0</score> ; sinon propose-lui en une phrase 3 jeux d'AUTRES types et laisse-le choisir.]`;
+    }
     const inGame = !hidden && (gameOn || GAME.on || askGame) && !/jacques|juste nombre|chrono|histoire|claps|syllabe|émotion|emotion/i.test(userText + " " + (lastLeo ? lastLeo.text : ""));
-    const sentText = userText + check + (viaVoice ? " [dicté à la voix]" : "") + (inGame ? gameHint() : "") + (!hidden ? gameNote() : "");
+    const sentText = userText + check + (viaVoice ? " [dicté à la voix]" : "") + changeNote + (inGame && !changeNote ? gameHint() : "") + (!hidden ? gameNote() + openersNote() : "");
     if (!hidden) {
       addMessage("user", userText, images);
       input.value = "";
@@ -4077,6 +4123,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     $("rateInput").value = settings.rate;
     $("volInput").value = leoVol();
     $("bargeInput").checked = settings.bargeIn !== false;
+    $("brainSelect").value = settings.brain === "claude" ? "claude" : "openai";
+    $("lifeMemInput").checked = settings.lifeMem !== false;
     $("volStableInput").checked = settings.volStable2 === true;
     $("voiceMode").value = settings.voiceMode;
     $("aiVoice").value = settings.aiVoice;
@@ -4116,6 +4164,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     settings.rate = Number($("rateInput").value) || 1;
     settings.vol = Math.min(1, Math.max(0.05, Number($("volInput").value) || 0.6));
     settings.bargeIn = $("bargeInput").checked;
+    settings.brain = $("brainSelect").value === "claude" ? "claude" : "openai";
+    settings.lifeMem = $("lifeMemInput").checked;
     applyLeoVol();
     {
       const vs = $("volStableInput").checked;
@@ -4390,7 +4440,6 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState !== "hidden") return;
     if (activeId) await summarize(activeId);
-    sendDailyMails("evening");
   });
   function needSetup() {
     return !/^\d{4}$/.test(settings.pin || "") || !EMAIL_RE.test(settings.email || "") || !settings.emailPass;
