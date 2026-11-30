@@ -651,7 +651,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v75</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v76</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -737,6 +737,13 @@
           <p class="note">Les alertes importantes sont toujours envoyées tout de suite. Les mails restent discrets (« Suivi scolaire ») et ne contiennent jamais les détails sensibles : ceux-ci restent ici, derrière le code.</p>
           <button type="button" id="testMail" class="small-btn grey">✉️ Envoyer un mail de test</button>
           <p class="note" id="mailStatus"></p>
+        </div>
+        <div class="card">
+          <h3>☁️ Sauvegarde de la mémoire</h3>
+          <p class="note">Ce que Léo sait de chaque enfant (mémoire, contrôles, bilans, missions, badges, records) est sauvegardé sur le serveur de Léo, lié à ton adresse confirmée. Sur un nouvel appareil, ou si Safari est vidé, Léo le récupère tout seul. Les conversations et les photos restent seulement sur cet appareil.</p>
+          <div id="bkStatus" class="muted"></div>
+          <button type="button" id="bkNow" class="small-btn grey">☁️ Sauvegarder maintenant</button>
+          <button type="button" id="bkRestore" class="small-btn grey">⬇️ Récupérer la sauvegarde</button>
         </div>
       </section>
 
@@ -932,9 +939,143 @@
       return fallback;
     }
   }
+  // v76 : sauvegarde de la mémoire de chaque enfant dans Supabase (via le serveur de Léo, liée à l'adresse confirmée)
+  const BK_PREFIXES = ["leo_memory_v3_", "leo_tests_v13_", "leo_stats_v13_", "leo_alerts_v13_", "leo_topics_v18_", "leo_sessions_v21_", "leo_mailed_v22_", "leo_asked_v53_", "leo_missions_v57_", "leo_badges_v57_", "leo_projects_v58_", "leo_results_v58_", "leo_record_v54_"];
+  const BK_TOUCH = (id) => "leo_bk_touch_v76_" + id;
+  const BK_META = "leo_bk_meta_v76";
+  let bkTimer = null, bkBusy = false, bkApplying = false, bkDirty = false;
+  function bkIdOf(key) {
+    if (key === "leo_profiles_v2") return "*";
+    for (const pre of BK_PREFIXES) if (key.indexOf(pre) === 0) return key.slice(pre.length);
+    return null;
+  }
+  function bkTouch(key) {
+    if (bkApplying) return;
+    const id = bkIdOf(key);
+    if (!id) return;
+    try {
+      localStorage.setItem(BK_TOUCH(id === "*" ? "profiles" : id), String(Date.now()));
+    } catch {
+    }
+    bkDirty = true;
+    clearTimeout(bkTimer);
+    bkTimer = setTimeout(() => bkSave(), 15e3);
+  }
+  function bkCollect() {
+    const profs = readJSON("leo_profiles_v2", []);
+    const data = { v: 1, at: Date.now(), profiles: Array.isArray(profs) ? profs : [], profilesTouch: Number(localStorage.getItem(BK_TOUCH("profiles"))) || 0, kids: {} };
+    for (const p of data.profiles) {
+      if (!p || !p.id) continue;
+      const keys = {};
+      for (const pre of BK_PREFIXES) {
+        const v = localStorage.getItem(pre + p.id);
+        if (v != null) keys[pre] = v;
+      }
+      data.kids[p.id] = { touch: Number(localStorage.getItem(BK_TOUCH(p.id))) || 0, keys };
+    }
+    if (JSON.stringify(data).length > 18e5) for (const k of Object.values(data.kids)) {
+      delete k.keys["leo_stats_v13_"];
+      delete k.keys["leo_asked_v53_"];
+    }
+    return data;
+  }
+  async function bkCall(body, ms) {
+    const r = await fetchWithTimeout(FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + SUPABASE_ANON_KEY, "apikey": SUPABASE_ANON_KEY },
+      body: JSON.stringify(Object.assign({ to: settings.email, pass: settings.emailPass }, body))
+    }, ms || 3e4);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(d.error || "erreur " + r.status);
+    return d;
+  }
+  function bkShow(text) {
+    const el2 = document.getElementById("bkStatus");
+    if (el2) el2.textContent = text;
+  }
+  function bkStatusText() {
+    const m = readJSON(BK_META, {});
+    return m && m.last ? "✅ Dernière sauvegarde : " + new Date(m.last).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "Pas encore de sauvegarde sur cet appareil.";
+  }
+  async function bkSave() {
+    clearTimeout(bkTimer);
+    if (!settings.email || !settings.emailPass || bkBusy) return false;
+    bkBusy = true;
+    try {
+      await bkCall({ action: "backup_save", data: bkCollect() });
+      bkDirty = false;
+      try {
+        localStorage.setItem(BK_META, JSON.stringify({ last: Date.now() }));
+      } catch {
+      }
+      bkShow(bkStatusText());
+      return true;
+    } catch (e) {
+      bkShow("⚠️ Sauvegarde impossible pour l'instant : " + (e && e.message || e) + ". Léo réessaiera tout seul.");
+      bkTimer = setTimeout(() => bkSave(), 3e5);
+      return false;
+    } finally {
+      bkBusy = false;
+    }
+  }
+  // récupère la sauvegarde : pour chaque enfant, la version la plus récente gagne (force = la sauvegarde remplace tout)
+  async function bkRestore(force) {
+    if (!settings.email || !settings.emailPass) return 0;
+    let d;
+    try {
+      d = await bkCall({ action: "backup_load" }, 2e4);
+    } catch {
+      return -1;
+    }
+    const data = d && d.data;
+    if (!data || !Array.isArray(data.profiles)) return 0;
+    let changed = 0;
+    bkApplying = true;
+    try {
+      let local = readJSON("leo_profiles_v2", []);
+      if (!Array.isArray(local)) local = [];
+      const nm = (x) => String(x || "").trim().toLowerCase();
+      const isEmpty = (id) => !BK_PREFIXES.some((pre) => {
+        const v = localStorage.getItem(pre + id);
+        return v && v !== "[]" && v !== "{}" && v !== '{"forts":[],"difficultes":[],"infos":[],"consignes":[]}';
+      });
+      for (const sp of data.profiles) {
+        if (!sp || !sp.id) continue;
+        if (local.some((p) => p.id === sp.id)) continue;
+        const twin = local.find((p) => nm(p.name) === nm(sp.name));
+        if (twin && isEmpty(twin.id)) local = local.filter((p) => p !== twin);
+        else if (twin) continue;
+        local.push(sp);
+        changed++;
+      }
+      saveJSON("leo_profiles_v2", local);
+      for (const [id, kid] of Object.entries(data.kids || {})) {
+        if (!local.some((p) => p.id === id) || !kid || !kid.keys) continue;
+        const mine = Number(localStorage.getItem(BK_TOUCH(id))) || 0;
+        if (!force && !(Number(kid.touch) > mine) && !isEmpty(id)) continue;   // appareil sans rien pour cet enfant : on prend la sauvegarde
+        for (const pre of BK_PREFIXES) {
+          if (kid.keys[pre] != null) localStorage.setItem(pre + id, kid.keys[pre]);
+          else if (force) localStorage.removeItem(pre + id);
+        }
+        localStorage.setItem(BK_TOUCH(id), String(Number(kid.touch) || Date.now()));
+        changed++;
+      }
+    } catch {
+    } finally {
+      bkApplying = false;
+    }
+    if (changed) {
+      profiles = readJSON("leo_profiles_v2", []);
+      if (!Array.isArray(profiles)) profiles = [];
+      chooseProfile(profiles.some((p) => p.id === activeId) ? activeId : profiles[0] && profiles[0].id);
+      renderProfiles();
+    }
+    return changed;
+  }
   function saveJSON(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+      bkTouch(key);
       return true;
     } catch {
       $("status").textContent = "Stockage local plein ou indisponible : les données ne seront peut-être pas conservées.";
@@ -944,6 +1085,7 @@
   function removeKey(key) {
     try {
       localStorage.removeItem(key);
+      bkTouch(key);
     } catch {
     }
   }
@@ -4119,6 +4261,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     $("emailShow").textContent = settings.email ? settings.email + (settings.emailPass ? " ✅" : " (non confirmée)") : "Aucune adresse";
     $("dailyInput").checked = settings.daily !== false;
     $("mailStatus").textContent = "";
+    bkShow(bkStatusText());
     loadVoices();
     $("rateInput").value = settings.rate;
     $("volInput").value = leoVol();
@@ -4546,7 +4689,14 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       return;
     }
     $("status").textContent = "✅ C’est prêt ! Ton adresse est confirmée.";
-    if (!profiles.length) $("profileDialog").showModal();
+    if (!profiles.length) {
+      $("status").textContent = "☁️ Je cherche une sauvegarde de Léo…";
+      await bkRestore(false);
+      if (!profiles.length) {
+        $("status").textContent = "✅ C’est prêt ! Ton adresse est confirmée.";
+        $("profileDialog").showModal();
+      } else $("status").textContent = "✅ Mémoire de Léo récupérée !";
+    } else bkSave();
   });
   const ROBOT_KEY = "leo_robot_mode_v28";
   const OLD_DEVICE = !window.MediaRecorder;
@@ -6846,7 +6996,25 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   chooseProfile(savedId);
   if (needSetup()) openSetup("first");
-  else sendDailyMails("open");
+  else {
+    sendDailyMails("open");
+    bkRestore(false).then(() => {
+      if (bkDirty || !readJSON(BK_META, null)) bkSave();
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && bkDirty) bkSave();
+  });
+  $("bkNow").addEventListener("click", async () => {
+    bkShow("☁️ Sauvegarde en cours…");
+    if (await bkSave()) bkShow("✅ Sauvegardé ! " + bkStatusText().replace("✅ ", ""));
+  });
+  $("bkRestore").addEventListener("click", async () => {
+    if (!confirm("Remplacer ce que Léo sait sur cet appareil par la sauvegarde du serveur ? (Les conversations ne changent pas.)")) return;
+    bkShow("⬇️ Récupération…");
+    const n = await bkRestore(true);
+    bkShow(n > 0 ? "✅ Sauvegarde récupérée (" + n + " élément" + (n > 1 ? "s" : "") + ")." : n === 0 ? "Aucune sauvegarde trouvée sur le serveur." : "⚠️ Serveur injoignable, réessaie plus tard.");
+  });
   if (!/[?&]chat=1/.test(location.search)) setRobot(true);
 })();
 </script>
