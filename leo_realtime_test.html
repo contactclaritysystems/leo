@@ -122,7 +122,7 @@
     ping: 0, tick: 0, endReason: "", speechStopAt: 0, leoSpeaking: false, leoStartAt: 0, firstAudio: null,
     lat: [], turnsChild: 0, turnsLeo: 0, leoWords: [], endsQ: 0, openers: {}, bargeTry: 0, bargeOk: 0, bargeFalse: 0, echoSuspect: 0,
     cancelled: 0, pendingBarge: null, lastLeo: "", usage: { tIn: 0, tCache: 0, tOut: 0, aIn: 0, aCache: 0, aOut: 0 }, sttSec: 0,
-    errors: [], closed: false, tl: [], users: {}, leos: {}, itemToResp: {}, curResp: null, lastUser: null, sttFail: 0, usageN: 0, respN: 0,
+    errors: [], closed: false, tl: [], users: {}, leos: {}, itemToResp: {}, curResp: null, lastUser: null, sttFail: 0, usageN: 0, respN: 0, incomplete: 0, blipsIgnored: 0, respActive: false, B: null,
     rec: null, recChunks: [], recMime: "", recOffset: 0, ac: null, anA: null, anB: null, lvlA: 0, lvlB: 0, blob: null
   });
   const REC = { on: false, audio: true };
@@ -314,22 +314,37 @@
     switch (ev.type) {
       case "input_audio_buffer.speech_started": {
         const u = uTurn(ev.item_id); u.start = rel(t);
-        if (S.leoSpeaking) { u.bargeIn = true; S.bargeTry++; S.pendingBarge = { at: t, u }; }
+        const B = S.B = { u, t, duringLeo: S.leoSpeaking, confirmed: false, waiting: false, cancelledPending: false };
+        if (S.respActive && !S.leoSpeaking) { send({ type: "response.cancel" }); B.cancelledPending = true; }   // réponse pas encore audible : on l'annule, sans effet audible
+        if (B.duringLeo) {
+          u.bargeIn = true; S.bargeTry++;
+          B.timer = setTimeout(() => confirmBarge(B, "parole de plus de " + BARGE_MS + " ms"), BARGE_MS);
+        }
         setState("listen", "J'écoute… (tu parles)");
         break;
       }
       case "input_audio_buffer.speech_stopped": {
         const u = uTurn(ev.item_id); u.end = rel(t);
         S.speechStopAt = t; S.lastUser = u; S.turnsChild++;
-        setState("think", "Je réfléchis…");
+        const B = S.B;
+        if (B && B.u === u && B.duringLeo && !B.confirmed) {
+          clearTimeout(B.timer); B.waiting = true;                    // parole courte pendant que Léo parle : on attend les mots reconnus
+          B.fallback = setTimeout(() => ignoreBlip(B, "aucun mot reconnu à temps"), 1500);
+        } else {
+          reply();
+          setState("think", "Je réfléchis…");
+        }
         break;
       }
+      case "input_audio_buffer.committed":
+        if (ev.item_id && S.blips && S.blips.has(ev.item_id)) send({ type: "conversation.item.delete", item_id: ev.item_id });
+        break;
       case "response.created":
-        S.curResp = ev.response && ev.response.id;
+        S.curResp = ev.response && ev.response.id; S.respActive = true;
         lTurn(S.curResp).created = rel(t);
         break;
       case "response.output_item.added":
-        if (ev.item && ev.item.id) S.itemToResp[ev.item.id] = ev.response_id || S.curResp;
+        if (ev.item && ev.item.id) { S.itemToResp[ev.item.id] = ev.response_id || S.curResp; lTurn(ev.response_id || S.curResp).itemId = ev.item.id; }
         break;
       case "output_audio_buffer.started": {
         const l = lTurn(ev.response_id); l.aStart = rel(t);
@@ -357,14 +372,14 @@
         const tx = String(ev.transcript || "").trim();
         const u = uTurn(ev.item_id); u.text = tx; u.stt = tx ? "ok" : "vide";
         if (ev.usage && ev.usage.type === "duration") S.sttSec += Number(ev.usage.seconds) || 0;
-        const pb = S.pendingBarge;
-        if (pb && (!pb.u || pb.u === u)) {
+        const B = S.B;
+        if (B && B.u === u && B.waiting) {
+          clearTimeout(B.fallback);
           const w = words(tx);
-          if (w.length === 0) { S.bargeFalse++; u.note = "interruption pour rien (bruit ?)"; }
-          else if (overlap(w, words(S.lastLeo)) >= 0.6) { S.echoSuspect++; S.bargeFalse++; u.note = "écho probable de la voix de Léo"; }
-          else { S.bargeOk++; u.note = "a interrompu Léo"; }
-          S.pendingBarge = null;
-        } else if (tx && overlap(words(tx), words(S.lastLeo)) >= 0.7) { S.echoSuspect++; u.note = "écho probable de la voix de Léo"; }
+          if (w.length && overlap(w, words(S.lastLeo)) < 0.6) { confirmBarge(B, "mots reconnus"); reply(); }
+          else ignoreBlip(B, w.length ? "écho probable de la voix de Léo" : "bruit sans mots");
+        } else if (B && B.u === u && B.confirmed && !tx) { u.note = (u.note || "") + " (aucun mot reconnu)"; }
+        else if (tx && overlap(words(tx), words(S.lastLeo)) >= 0.7) { S.echoSuspect++; u.note = "écho probable de la voix de Léo"; }
         break;
       }
       case "conversation.item.input_audio_transcription.failed": {
@@ -385,8 +400,16 @@
       }
       case "response.done": {
         const r = ev.response || {};
-        if (r.id) { const l = lTurn(r.id); l.status = r.status; if (r.status === "cancelled") l.cut = true; }
+        if (r.id) {
+          const l = lTurn(r.id); l.status = r.status; if (r.status === "cancelled") l.cut = true;
+          const why = r.status_details && (r.status_details.reason || (r.status_details.error && r.status_details.error.message));
+          if (why) l.reason = String(why);
+          if (r.status === "incomplete") { S.incomplete++; l.selfCut = true; }
+          if (r.status === "cancelled" && !(S.pendingBarge || (S.lastUser && S.lastUser.bargeIn))) l.cancelNoSpeech = true;
+        }
         if (r.status === "cancelled") S.cancelled++;
+        S.respActive = false;
+        if (S.replyAfter) { S.replyAfter = false; send({ type: "response.create" }); }
         S.respN++;
         const u = r.usage;
         if (u) {
@@ -401,6 +424,7 @@
         break;
       }
       case "error":
+        if (/cancel|no active response|truncat|not found|clear/i.test((ev.error && (ev.error.message + " " + (ev.error.code || ""))) || "")) { log("(info) " + ((ev.error && ev.error.message) || "")); break; }
         S.errors.push((ev.error && ev.error.message) || "erreur");
         log("❌ " + ((ev.error && ev.error.message) || JSON.stringify(ev).slice(0, 200)));
         break;
@@ -409,6 +433,31 @@
         if (ev.session && ev.session.model) S.model = ev.session.model;
         break;
     }
+  }
+
+  // ---------- v5 : interruption confirmée (OpenAI ne coupe plus Léo tout seul) ----------
+  const BARGE_MS = 700;
+  function reply() { if (S && !S.respActive) send({ type: "response.create" }); else if (S) S.replyAfter = true; }
+  function confirmBarge(B, why) {
+    if (!S || B.confirmed || S.B !== B) return;
+    B.confirmed = true; clearTimeout(B.timer);
+    S.bargeOk++; B.u.note = "a interrompu Léo (" + why + ")";
+    const l = S.speakingResp;
+    if (S.respActive) send({ type: "response.cancel" });
+    if (S.leoSpeaking) {
+      send({ type: "output_audio_buffer.clear" });
+      if (l && l.itemId && l.aStart != null) send({ type: "conversation.item.truncate", item_id: l.itemId, content_index: 0, audio_end_ms: Math.max(0, Math.round(rel(now()) - l.aStart)) });
+    }
+  }
+  function ignoreBlip(B, why) {
+    if (!S || B.confirmed || S.B !== B || B.ignored) return;
+    B.ignored = true; clearTimeout(B.timer); clearTimeout(B.fallback);
+    S.bargeFalse++; S.blipsIgnored++; B.u.note = "bruit ignoré, Léo a continué (" + why + ")";
+    if (why.indexOf("écho") >= 0) S.echoSuspect++;
+    (S.blips = S.blips || new Set()).add(B.u.id);
+    send({ type: "conversation.item.delete", item_id: B.u.id });
+    S.speechStopAt = 0;
+    if (B.cancelledPending) reply();
   }
 
   // ---------- enregistrement du son (dans la mémoire de la page seulement) ----------
@@ -464,9 +513,10 @@
       ["— plus rapide / plus lente", sec(q(s.lat, 0)) + " / " + sec(q(s.lat, 1))],
       ["Tours : personne / Léo", s.turnsChild + " / " + s.turnsLeo],
       ["Interruptions tentées (pendant que Léo parle)", s.bargeTry],
-      ["— réussies / fausses (bruit, écho)", s.bargeOk + " / " + s.bargeFalse],
+      ["— réussies / bruits ignorés (Léo a continué)", s.bargeOk + " / " + s.bargeFalse],
       ["Écho suspecté (Léo s'entend lui-même)", s.echoSuspect],
       ["Réponses coupées en cours", s.cancelled],
+      ["Réponses arrêtées par OpenAI lui-même (statut incomplete)", s.incomplete + (s.tl.filter((l) => l.reason).length ? " · raisons : " + [...new Set(s.tl.filter((l) => l.reason).map((l) => l.reason))].join(", ") : "")],
       ["Longueur moyenne des réponses de Léo", avgW + " mots (objectif ≤ 25)"],
       ["Durée moyenne de parole de Léo", (() => { const d = s.tl.filter((l) => l.who === "leo" && l.aStart != null && l.aEnd != null).map((l) => l.aEnd - l.aStart); return d.length ? (d.reduce((a, b) => a + b, 0) / d.length / 1e3).toFixed(1) + " s (objectif ≤ 8 s), max " + (Math.max(...d) / 1e3).toFixed(1) + " s" : "–"; })()],
       ["Réponses finissant par une question", s.turnsLeo ? Math.round(100 * s.endsQ / s.turnsLeo) + " %" : "–"],
@@ -515,7 +565,7 @@
   }
   function report() {
     const s = S || last;
-    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v3) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
+    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v5) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
     if (s) {
       L.push("Session : " + (s.startedAt ? s.startedAt.toLocaleTimeString("fr-FR") : "–") + " · fin : " + (s.endReason || "en cours"));
       rows(s).forEach(([k, v]) => L.push(k + " : " + v));
@@ -574,7 +624,7 @@
       if (x.who === "info") return { qui: "info", a_ms: x.at, texte: x.text };
       if (x.who === "enfant") return { qui: "utilisateur", debut_ms: x.start, fin_ms: x.end, texte_reconnu: x.text, reconnaissance: x.stt, pendant_que_leo_parlait: x.bargeIn, remarque: x.note || null };
       const played = x.truncMs != null ? x.truncMs : (x.aStart != null && x.aEnd != null ? x.aEnd - x.aStart : null);
-      const o = { qui: "leo", reponse_creee_ms: x.created, debut_voix_ms: x.aStart, fin_voix_ms: x.aEnd, delai_reponse_ms: x.latency, accueil: !!x.greeting, statut: x.status, coupee: x.cut, texte_genere: x.text || null };
+      const o = { qui: "leo", raison_fin: x.reason || null, arretee_par_openai: !!x.selfCut, reponse_creee_ms: x.created, debut_voix_ms: x.aStart, fin_voix_ms: x.aEnd, delai_reponse_ms: x.latency, accueil: !!x.greeting, statut: x.status, coupee: x.cut, texte_genere: x.text || null };
       if (x.aStart == null) { o.coupee = false; o.annulee_avant_le_son = true; o.note = "Réponse commencée puis annulée AVANT le moindre son (la personne parlait encore) : rien n'a été entendu."; return o; }
       if (x.cut) {
         o.audio_joue_ms = played;
@@ -594,9 +644,9 @@
       } else {
         const d = x.delai_reponse_ms != null ? (x.accueil ? " (accueil, son après " : " (réponse en ") + (x.delai_reponse_ms / 1e3).toFixed(1) + " s)" : "";
         if (x.annulee_avant_le_son) L.push("[" + ts(x.reponse_creee_ms) + "] (Léo allait répondre, annulé avant de parler : rien entendu)");
-        else if (x.coupee) L.push("[" + ts(x.debut_voix_ms) + " → " + ts(x.fin_voix_ms) + "] LÉO ✂️ COUPÉ après " + (x.audio_joue_ms != null ? (x.audio_joue_ms / 1e3).toFixed(1) + " s" : "?") + d + "\n      entendu ≈ « " + (x.texte_probablement_entendu || "") + " »\n      (texte généré complet, PAS entièrement prononcé : « " + (x.texte_genere || "") + " »)");
+        else if (x.coupee) L.push("[" + ts(x.debut_voix_ms) + " → " + ts(x.fin_voix_ms) + "] LÉO ✂️ COUPÉ" + (x.raison_fin ? " (" + x.raison_fin + ")" : "") + " après " + (x.audio_joue_ms != null ? (x.audio_joue_ms / 1e3).toFixed(1) + " s" : "?") + d + "\n      entendu ≈ « " + (x.texte_probablement_entendu || "") + " »\n      (texte généré complet, PAS entièrement prononcé : « " + (x.texte_genere || "") + " »)");
         else if (x.debut_voix_ms == null) L.push("[" + ts(x.reponse_creee_ms) + "] (Léo allait répondre, annulé avant de parler : rien entendu)");
-        else L.push("[" + ts(x.debut_voix_ms) + " → " + ts(x.fin_voix_ms) + "] LÉO" + d + " : « " + (x.texte_genere || "") + " »");
+        else L.push("[" + ts(x.debut_voix_ms) + " → " + ts(x.fin_voix_ms) + "] LÉO" + d + (x.arretee_par_openai ? " ⛔ ARRÊTÉ PAR OPENAI (" + (x.raison_fin || "?") + ")" : "") + " : « " + (x.texte_genere || "") + " »");
       }
     });
     return L.join("\n");
@@ -605,7 +655,7 @@
     const c = cost(s), stamp = (s.startedAt || new Date()).toISOString().slice(0, 16).replace(/[:T]/g, "-");
     const ext = /webm/.test(s.recMime) ? "webm" : "m4a";
     const data = {
-      type: "Léo Realtime — conversation de test", version_prototype: "v3", date: s.startedAt ? s.startedAt.toISOString() : null,
+      type: "Léo Realtime — conversation de test", version_prototype: "v5", date: s.startedAt ? s.startedAt.toISOString() : null,
       appareil: navigator.userAgent, modele: s.model, voix: s.voice, reactivite: s.eager, duree_max_s: s.maxSec,
       duree_s: Math.round(s.durSec || 0), fin: s.endReason,
       horloge: "Tous les temps sont en millisecondes depuis le début de la session (connexion audio établie).",
