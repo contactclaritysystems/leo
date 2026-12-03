@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Léo Realtime — prototype</title>
+<style>
+  :root { --bg:#0f1730; --card:#18223f; --txt:#eef2ff; --mut:#9aa6c8; --ok:#3ecf8e; --talk:#ffb547; --think:#7aa2ff; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system, system-ui, sans-serif; background:var(--bg); color:var(--txt); padding:16px; padding-bottom:40px; }
+  h1 { font-size:22px; margin:4px 0 2px; }
+  .sub { color:var(--mut); font-size:14px; margin-bottom:14px; }
+  .card { background:var(--card); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { font-size:18px; border:0; border-radius:14px; padding:14px 18px; cursor:pointer; color:#fff; background:#3b4a7a; }
+  button:disabled { opacity:.45; }
+  #start { background:var(--ok); color:#06251a; font-weight:700; font-size:22px; padding:18px 26px; }
+  #stop { background:var(--bad); font-weight:700; font-size:22px; padding:18px 26px; }
+  #state { font-size:30px; font-weight:800; text-align:center; padding:22px 10px; border-radius:16px; background:#0b1124; margin:10px 0; transition:background .2s; }
+  #state.listen { background:#0f3a2a; } #state.talk { background:#4a3410; } #state.think { background:#16264d; } #state.off { color:var(--mut); }
+  #chrono { font-variant-numeric:tabular-nums; font-size:20px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  td { padding:4px 6px; border-bottom:1px solid #26335a; } td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  label { color:var(--mut); font-size:14px; }
+  select, input[type=text], input[type=number] { font-size:16px; padding:8px; border-radius:10px; border:1px solid #33416d; background:#0b1124; color:var(--txt); }
+  textarea { width:100%; min-height:90px; font-size:14px; border-radius:10px; background:#0b1124; color:var(--txt); border:1px solid #33416d; padding:8px; }
+  .mut { color:var(--mut); font-size:13px; } .err { color:var(--bad); } .okc { color:var(--ok); }
+  .notes .row { margin:4px 0; } .notes select { min-width:70px; }
+  .recdot { color:#fff; background:#b3261e; border-radius:10px; padding:6px 10px; font-weight:700; }
+  #log { max-height:180px; overflow:auto; font-size:12px; color:var(--mut); white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>🤖 Léo Realtime — prototype d'essai</h1>
+<div class="sub">Conversation vocale temps réel (OpenAI). Indépendant du Léo habituel. Profil fictif. Un adulte reste présent. Aucun son n'est enregistré par cette page.</div>
+
+<div class="card" id="access"></div>
+
+<div class="card">
+  <div class="row">
+    <label>Profil fictif <select id="prof"><option value="child|Lina|5">Enfant 5 ans (Lina)</option><option value="child|Tom|9" selected>Enfant 9 ans (Tom)</option><option value="adult|Paul|35">Adulte 35 ans (Paul)</option></select></label>
+    <label>Voix <select id="voice"><option value="marin">marin</option><option value="cedar">cedar</option><option value="coral">coral</option><option value="sage">sage</option><option value="ash">ash</option></select></label>
+    <label>Réactivité <select id="eager"><option value="auto">normale</option><option value="high">rapide (coupe plus vite)</option><option value="low">patiente (attend plus)</option></select></label>
+    <label>Durée max <select id="maxMin"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="10">10 min</option></select></label>
+  </div>
+  <div class="mut" style="margin-top:6px">⚠️ Service payant (OpenAI). Coût estimé affiché en direct. Le serveur impose une durée maximale et des minutes par jour.</div>
+</div>
+
+<div class="card" id="recCard">
+  <b>🎙️ Enregistrement de test</b> <span id="recBadgeOff" class="mut">— désactivé</span>
+  <div class="mut">Désactivé par défaut. Quand il est activé : transcription horodatée de toute la conversation, et (si tu le coches) le son des deux côtés. Tout reste dans la mémoire de cette page : rien n'est envoyé sur nos serveurs. Ça s'efface à la fermeture de la page ou avec le bouton « Supprimer ».</div>
+  <div id="recSetup" style="margin-top:8px">
+    <label class="row"><input type="checkbox" id="recAudio" checked> Enregistrer aussi le son (micro + voix de Léo)</label>
+    <label class="row"><input type="checkbox" id="recConsent"> Toutes les personnes présentes savent que la conversation est enregistrée</label>
+    <div class="row" style="margin-top:6px"><input type="password" id="recPin" inputmode="numeric" maxlength="4" placeholder="Code parent" style="width:120px"> <button id="recOn" style="font-size:16px;padding:10px 14px">Activer (code parent de Léo)</button> <span id="recMsg" class="mut"></span></div>
+  </div>
+  <div id="recActive" style="display:none;margin-top:8px">
+    <div class="row"><span class="recdot">🔴 ENREGISTREMENT DE TEST ACTIVÉ</span> <span id="recWhat" class="mut"></span> <button id="recOff" style="font-size:15px;padding:8px 12px">Désactiver</button></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="exportBtn" disabled>💾 Exporter la conversation de test</button>
+    <button id="shareBtn" disabled style="display:none">📤 Partager (ChatGPT…)</button>
+    <button id="wipeBtn" disabled>🗑️ Supprimer les enregistrements</button>
+  </div>
+  <div id="exportMsg" class="mut"></div>
+</div>
+
+<div class="row">
+  <button id="start">▶️ Démarrer Léo</button>
+  <button id="stop" disabled>⏹ Arrêter</button>
+  <span id="chrono">0:00 / 5:00</span>
+</div>
+<div class="row" id="switchRow" style="display:none;margin-top:8px"><label>Changer de personne pendant la conversation : <select id="prof2"><option value="child|Lina|5">Enfant 5 ans (Lina)</option><option value="child|Tom|9">Enfant 9 ans (Tom)</option><option value="adult|Paul|35">Adulte 35 ans (Paul)</option></select></label> <button id="switchBtn" style="font-size:15px;padding:8px 12px">🔄 Changer</button></div>
+<div id="recLive" class="recdot" style="display:none;text-align:center;margin-top:8px">🔴 Conversation enregistrée</div>
+<div id="state" class="off">Léo est arrêté</div>
+
+<div class="card">
+  <b>Mesures en direct</b>
+  <table id="stats"></table>
+</div>
+
+<div class="card notes">
+  <b>Ton avis (pour le rapport)</b>
+  <div id="notes"></div>
+  <textarea id="comment" placeholder="Commentaire libre : ce qui était bien, ce qui ne va pas…"></textarea>
+</div>
+
+<div class="card">
+  <b>📋 Rapport à copier-coller</b>
+  <div class="mut">Après l'essai : touche « Copier le rapport » puis colle-le dans la conversation avec Claude / ChatGPT. Il contient aussi les mesures du Léo habituel (v80) si le diagnostic y est activé sur cet iPad.</div>
+  <div class="row" style="margin:8px 0">
+    <button id="copy">📋 Copier le rapport</button>
+    <button id="refresh">🔄 Mettre à jour</button>
+  </div>
+  <textarea id="report" readonly style="min-height:200px"></textarea>
+  <div class="mut" id="copied"></div>
+  <details style="margin-top:8px"><summary>Rapports précédents (gardés sur cet iPad)</summary><div id="old"></div></details>
+</div>
+
+<details class="card"><summary>Journal technique</summary><div id="log"></div></details>
+
+<script>
+(() => {
+  "use strict";
+  const FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-realtime-token";
+  const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtvYnFkaXNmaHFpcWVzZ2x2cWt5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2MTUwMzAsImV4cCI6MjEwODE5MTAzMH0.ZG_eKTztzEN581EQCbTNhtbR4YlMc-F11nInicAWdvg";
+  const PRICES = { // $ par million de tokens (page officielle OpenAI, vérifiée le 02/12/2026)
+    "gpt-realtime-2.1-mini": { tIn: 0.6, tCache: 0.06, tOut: 2.4, aIn: 10, aCache: 0.3, aOut: 20 },
+    "gpt-realtime-2.1": { tIn: 4, tCache: 0.4, tOut: 24, aIn: 32, aCache: 0.4, aOut: 64 }
+  };
+  const REPORTS_KEY = "leo_rt_reports_v1";
+  const $ = (id) => document.getElementById(id);
+  const now = () => performance.now();
+  let settings = {};
+  try { settings = JSON.parse(localStorage.getItem("leo_settings_v3") || "{}") || {}; } catch {}
+
+  // ---------- état ----------
+  let S = null; // session en cours
+  const fresh = () => ({
+    t0: 0, startedAt: null, sid: null, maxSec: 300, model: "?", voice: "?", eager: "?", pc: null, dc: null, mic: null, audio: null,
+    ping: 0, tick: 0, endReason: "", speechStopAt: 0, leoSpeaking: false, leoStartAt: 0, firstAudio: null,
+    lat: [], turnsChild: 0, turnsLeo: 0, leoWords: [], endsQ: 0, openers: {}, bargeTry: 0, bargeOk: 0, bargeFalse: 0, echoSuspect: 0,
+    cancelled: 0, pendingBarge: null, lastLeo: "", usage: { tIn: 0, tCache: 0, tOut: 0, aIn: 0, aCache: 0, aOut: 0 }, sttSec: 0,
+    errors: [], closed: false, tl: [], users: {}, leos: {}, itemToResp: {}, curResp: null, lastUser: null, sttFail: 0, usageN: 0, respN: 0,
+    rec: null, recChunks: [], recMime: "", recOffset: 0, ac: null, anA: null, anB: null, lvlA: 0, lvlB: 0, blob: null
+  });
+  const REC = { on: false, audio: true };
+  let last = null; // dernière session terminée (pour le rapport)
+
+  // ---------- accès ----------
+  function access() {
+    const box = $("access");
+    if (!settings.email || !settings.emailPass) {
+      box.innerHTML = "<span class='err'>⚠️ Aucune adresse confirmée trouvée sur cet iPad.</span><div class='mut'>Ouvre cette page sur le même site et le même iPad que Léo, après avoir confirmé ton adresse mail dans l'Espace parent de Léo.</div>";
+      $("start").disabled = true;
+      return;
+    }
+    const m = settings.email.replace(/^(.).*(@.*)$/, "$1•••$2");
+    box.innerHTML = "Compte : <b>" + m + "</b> <button id='check' style='font-size:14px;padding:8px 12px'>Vérifier l'accès (gratuit)</button> <span id='checkRes' class='mut'></span>";
+    $("check").onclick = async () => {
+      $("checkRes").textContent = "…";
+      try {
+        const d = await call({ action: "check" });
+        $("checkRes").innerHTML = "<span class='okc'>✅ accès autorisé</span> · " + (d.watchdog ? "<span class='okc'>✅ surveillance automatique active (il y a " + d.watchdogAgeSec + " s)</span>" : "<span class='err'>❌ surveillance automatique inactive : les sessions sont bloquées</span>");
+      }
+      catch (e) { $("checkRes").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
+    };
+  }
+  async function call(body, keepalive) {
+    const r = await fetch(FN, {
+      method: "POST", keepalive: !!keepalive,
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + ANON, apikey: ANON },
+      body: JSON.stringify(Object.assign({ email: settings.email, pass: settings.emailPass }, body))
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw Error(d.error || "erreur " + r.status);
+    return d;
+  }
+
+  // ---------- démarrage ----------
+  $("start").onclick = start;
+  $("stop").onclick = () => stop("bouton Arrêter");
+  function adultOk(v) {
+    if (!/^adult/.test(v) || !/^\d{4}$/.test(settings.pin || "")) return true;
+    const p = window.prompt("Profil adulte : tape le code parent de Léo");
+    return p !== null && p.trim() === settings.pin;
+  }
+  async function start() {
+    if (S) return;
+    if (!adultOk($("prof").value)) { setState("off", "Code parent incorrect : profil adulte refusé"); return; }
+    S = fresh();
+    S.recorded = REC.on; S.recAudio = REC.on && REC.audio;
+    $("recLive").style.display = REC.on ? "" : "none";
+    $("start").disabled = true;
+    setState("think", "Connexion…");
+    log("démarrage");
+    try {
+      S.audio = document.createElement("audio");
+      S.audio.autoplay = true; S.audio.setAttribute("playsinline", "");
+      document.body.append(S.audio);
+      if (REC.on && REC.audio) {
+        try { const AC = window.AudioContext || window.webkitAudioContext; S.ac = new AC(); S.ac.resume && S.ac.resume(); } catch { S.errors.push("son : AudioContext indisponible"); }
+      }
+      S.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const pc = S.pc = new RTCPeerConnection();
+      pc.ontrack = (e) => {
+        S.audio.srcObject = e.streams[0]; S.audio.play().catch(() => {});
+        if (!S.t0) { S.t0 = now(); S.startedAt = new Date(); }
+        startRec(e.streams[0]);
+      };
+      pc.onconnectionstatechange = () => {
+        log("connexion : " + pc.connectionState);
+        if (S && S.pc === pc && (pc.connectionState === "failed" || pc.connectionState === "closed")) stop("connexion " + pc.connectionState);
+      };
+      S.mic.getTracks().forEach((t) => pc.addTrack(t, S.mic));
+      const dc = S.dc = pc.createDataChannel("oai-events");
+      dc.onmessage = (e) => { try { onEvent(JSON.parse(e.data)); } catch (err) { log("événement illisible"); } };
+      dc.onopen = () => {
+        log("canal ouvert");
+        S.greetAt = now();
+        send({ type: "response.create", response: { instructions: "Dis bonjour à la personne en une phrase courte et naturelle, adaptée à son âge, avec une petite touche d'humour, puis laisse-la parler." } });
+      };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      const d = await call({
+        action: "start", sdp: offer.sdp, voice: $("voice").value, eagerness: $("eager").value,
+        maxSec: Number($("maxMin").value) * 60, ...prof($("prof").value)
+      });
+      if (!S) return;
+      S.profile = d.profile ? d.profile.kind + " " + d.profile.age + " ans" : "?";
+      S.sid = d.sid; S.maxSec = d.maxSec; S.model = d.model; S.voice = d.voice; S.eager = d.eagerness;
+      log("session acceptée : " + d.model + ", " + d.voice + ", max " + d.maxSec + " s" + (d.callId ? "" : " (⚠️ pas d'identifiant d'appel : le serveur ne pourra pas raccrocher)"));
+      await pc.setRemoteDescription({ type: "answer", sdp: d.sdp });
+      if (!S.t0) { S.t0 = now(); S.startedAt = new Date(); }
+      $("stop").disabled = false;
+      lockRec(true);
+      $("prof2").value = $("prof").value; $("switchRow").style.display = "";
+      setState("listen", "J'écoute");
+      S.tick = setInterval(tick, 250);
+      S.ping = setInterval(ping, 15e3);
+    } catch (e) {
+      const msg = e && e.name === "NotAllowedError" ? "micro refusé : autorise le micro pour cette page dans Safari" : (e && e.message) || String(e);
+      if (S) S.errors.push(msg);
+      log("❌ " + msg);
+      await stop("erreur : " + msg);
+      setState("off", "❌ " + msg);
+    }
+  }
+  const prof = (v) => { const [k, n, a] = v.split("|"); return { profileKind: k, profileName: n, profileAge: Number(a) }; };
+  $("switchBtn").onclick = async () => {
+    if (!S || !S.sid) return;
+    if (!adultOk($("prof2").value)) { log("profil adulte refusé (code parent incorrect)"); return; }
+    const p = prof($("prof2").value);
+    try {
+      const d = await call({ action: "persona", sid: S.sid, ...p });
+      send({ type: "session.update", session: { type: "realtime", instructions: d.instructions } });
+      send({ type: "response.create", response: { instructions: "Une autre personne vient de prendre la place : " + p.profileName + " (" + (p.profileKind === "adult" ? "adulte" : "enfant") + ", " + p.profileAge + " ans). Salue-la brièvement et naturellement, adapté à son âge." } });
+      S.profile += " → " + p.profileKind + " " + p.profileAge + " ans";
+      S.tl.push({ who: "info", at: rel(now()), text: "Changement de personne : " + p.profileName + ", " + p.profileAge + " ans" });
+      log("profil changé : " + p.profileName);
+    } catch (e) { log("⚠️ changement de profil : " + e.message); }
+  };
+  function send(o) { try { if (S && S.dc && S.dc.readyState === "open") S.dc.send(JSON.stringify(o)); } catch {} }
+
+  async function stop(reason) {
+    if (!S || S.closed) return;
+    const s = S; s.closed = true; s.endReason = reason;
+    clearInterval(s.tick); clearInterval(s.ping);
+    try { s.dc && s.dc.close(); } catch {}
+    try { s.pc && s.pc.close(); } catch {}
+    try { s.mic && s.mic.getTracks().forEach((t) => t.stop()); } catch {}
+    try { if (s.audio) { s.audio.pause(); s.audio.srcObject = null; s.audio.remove(); } } catch {}
+    s.durSec = s.t0 ? (now() - s.t0) / 1e3 : 0;
+    if (s.rec && s.rec.state !== "inactive") {
+      s.rec.onstop = () => {
+        s.blob = new Blob(s.recChunks, { type: s.recMime || "audio/mp4" }); s.recChunks = [];
+        log("son enregistré : " + (s.blob.size / 1e6).toFixed(1) + " Mo");
+        try { s.ac && s.ac.close(); } catch {}
+        exportReady();
+      };
+      try { s.rec.stop(); } catch { exportReady(); }
+    } else { try { s.ac && s.ac.close(); } catch {} }
+    if (s.sid) call({ action: "stop", sid: s.sid, reason: String(reason).slice(0, 40), usage: s.usage, costUsd: cost(s).total }, true).then(
+      (d) => log("serveur : session close (" + (d.reason || "ok") + ")"), (e) => log("⚠️ arrêt serveur : " + e.message));
+    last = s; S = null;
+    $("start").disabled = !settings.email; $("stop").disabled = true;
+    setState("off", "Léo est arrêté (" + reason + ")");
+    log("arrêt : " + reason);
+    lockRec(false);
+    $("recLive").style.display = "none"; $("switchRow").style.display = "none";
+    render(); saveReport(); exportReady();
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden && S) stop("page cachée / iPad verrouillé"); });
+  window.addEventListener("pagehide", () => { if (S) stop("page fermée"); });
+
+  async function ping() {
+    if (!S || !S.sid) return;
+    try {
+      const d = await call({ action: "ping", sid: S.sid, usage: S.usage, costUsd: cost(S).total });
+      if (d.stop && S) stop("arrêt par le serveur : " + (d.reason || ""));
+    } catch (e) { log("⚠️ signe de vie : " + e.message); }
+  }
+  function tick() {
+    if (!S || !S.t0) return;
+    const el = (now() - S.t0) / 1e3;
+    $("chrono").textContent = mmss(el) + " / " + mmss(S.maxSec);
+    if (S.anA) { S.lvlA = Math.max(S.lvlA, peak(S.anA)); S.lvlB = Math.max(S.lvlB, peak(S.anB)); }
+    if (el >= S.maxSec) stop("durée maximale");
+    render();
+  }
+
+  // ---------- événements OpenAI ----------
+  const rel = (t) => Math.max(0, Math.round(t - S.t0));
+  function uTurn(id) {
+    const k = id || "u" + S.tl.length;
+    let u = S.users[k];
+    if (!u) { u = S.users[k] = { who: "enfant", id: k, start: null, end: null, text: null, stt: "en attente", bargeIn: false }; S.tl.push(u); }
+    return u;
+  }
+  function lTurn(rid) {
+    const k = rid || S.curResp || "r" + S.tl.length;
+    let l = S.leos[k];
+    if (!l) { l = S.leos[k] = { who: "leo", id: k, created: null, aStart: null, aEnd: null, text: "", status: null, cut: false, truncMs: null, latency: null, after: null }; S.tl.push(l); }
+    return l;
+  }
+  function onEvent(ev) {
+    const t = now();
+    switch (ev.type) {
+      case "input_audio_buffer.speech_started": {
+        const u = uTurn(ev.item_id); u.start = rel(t);
+        if (S.leoSpeaking) { u.bargeIn = true; S.bargeTry++; S.pendingBarge = { at: t, u }; }
+        setState("listen", "J'écoute… (tu parles)");
+        break;
+      }
+      case "input_audio_buffer.speech_stopped": {
+        const u = uTurn(ev.item_id); u.end = rel(t);
+        S.speechStopAt = t; S.lastUser = u; S.turnsChild++;
+        setState("think", "Je réfléchis…");
+        break;
+      }
+      case "response.created":
+        S.curResp = ev.response && ev.response.id;
+        lTurn(S.curResp).created = rel(t);
+        break;
+      case "response.output_item.added":
+        if (ev.item && ev.item.id) S.itemToResp[ev.item.id] = ev.response_id || S.curResp;
+        break;
+      case "output_audio_buffer.started": {
+        const l = lTurn(ev.response_id); l.aStart = rel(t);
+        S.leoSpeaking = true; S.leoStartAt = t; S.speakingResp = l;
+        if (S.speechStopAt) { l.latency = Math.round(t - S.speechStopAt); l.after = S.lastUser && S.lastUser.id; S.lat.push(l.latency); S.speechStopAt = 0; }
+        else if (S.firstAudio == null && S.greetAt) { S.firstAudio = Math.round(t - S.greetAt); l.latency = S.firstAudio; l.greeting = true; }
+        setState("talk", "Je parle");
+        break;
+      }
+      case "output_audio_buffer.stopped":
+      case "output_audio_buffer.cleared": {
+        const l = ev.response_id ? lTurn(ev.response_id) : S.speakingResp;
+        if (l && l.aEnd == null) l.aEnd = rel(t);
+        if (l && ev.type === "output_audio_buffer.cleared") l.cut = true;
+        S.leoSpeaking = false;
+        setState("listen", "J'écoute");
+        break;
+      }
+      case "conversation.item.truncated": {
+        const l = S.leos[S.itemToResp[ev.item_id]] || S.speakingResp;
+        if (l) { l.cut = true; l.truncMs = Number(ev.audio_end_ms) || 0; }
+        break;
+      }
+      case "conversation.item.input_audio_transcription.completed": {
+        const tx = String(ev.transcript || "").trim();
+        const u = uTurn(ev.item_id); u.text = tx; u.stt = tx ? "ok" : "vide";
+        if (ev.usage && ev.usage.type === "duration") S.sttSec += Number(ev.usage.seconds) || 0;
+        const pb = S.pendingBarge;
+        if (pb && (!pb.u || pb.u === u)) {
+          const w = words(tx);
+          if (w.length === 0) { S.bargeFalse++; u.note = "interruption pour rien (bruit ?)"; }
+          else if (overlap(w, words(S.lastLeo)) >= 0.6) { S.echoSuspect++; S.bargeFalse++; u.note = "écho probable de la voix de Léo"; }
+          else { S.bargeOk++; u.note = "a interrompu Léo"; }
+          S.pendingBarge = null;
+        } else if (tx && overlap(words(tx), words(S.lastLeo)) >= 0.7) { S.echoSuspect++; u.note = "écho probable de la voix de Léo"; }
+        break;
+      }
+      case "conversation.item.input_audio_transcription.failed": {
+        const u = uTurn(ev.item_id); S.sttFail++;
+        u.stt = "échec : " + ((ev.error && ev.error.message) || "reconnaissance impossible");
+        break;
+      }
+      case "response.output_audio_transcript.done": {
+        const tx = String(ev.transcript || "").trim();
+        if (!tx) break;
+        lTurn(ev.response_id).text = tx;
+        S.turnsLeo++; S.lastLeo = tx;
+        S.leoWords.push(words(tx).length);
+        if (/\?\s*$/.test(tx)) S.endsQ++;
+        const op = words(tx).slice(0, 2).join(" ");
+        if (op) S.openers[op] = (S.openers[op] || 0) + 1;
+        break;
+      }
+      case "response.done": {
+        const r = ev.response || {};
+        if (r.id) { const l = lTurn(r.id); l.status = r.status; if (r.status === "cancelled") l.cut = true; }
+        if (r.status === "cancelled") S.cancelled++;
+        S.respN++;
+        const u = r.usage;
+        if (u) {
+          S.usageN++;
+          const i = u.input_token_details || {}, o = u.output_token_details || {}, c = i.cached_tokens_details || {};
+          const ct = Number(c.text_tokens) || 0, ca = Number(c.audio_tokens) || 0;
+          S.usage.tIn += Math.max(0, (Number(i.text_tokens) || 0) - ct); S.usage.tCache += ct;
+          S.usage.aIn += Math.max(0, (Number(i.audio_tokens) || 0) - ca); S.usage.aCache += ca;
+          S.usage.tOut += Number(o.text_tokens) || 0; S.usage.aOut += Number(o.audio_tokens) || 0;
+        }
+        if (r.status === "failed") { const m = (r.status_details && r.status_details.error && r.status_details.error.message) || "réponse échouée"; S.errors.push(m); log("❌ " + m); }
+        break;
+      }
+      case "error":
+        S.errors.push((ev.error && ev.error.message) || "erreur");
+        log("❌ " + ((ev.error && ev.error.message) || JSON.stringify(ev).slice(0, 200)));
+        break;
+      case "session.created":
+      case "session.updated":
+        if (ev.session && ev.session.model) S.model = ev.session.model;
+        break;
+    }
+  }
+
+  // ---------- enregistrement du son (dans la mémoire de la page seulement) ----------
+  function startRec(remote) {
+    if (!REC.on || !REC.audio || S.rec || !S.ac || !S.mic) return;
+    try {
+      const ctx = S.ac, m = ctx.createChannelMerger(2), dest = ctx.createMediaStreamDestination();
+      const a = ctx.createMediaStreamSource(S.mic), b = ctx.createMediaStreamSource(remote);
+      a.connect(m, 0, 0); b.connect(m, 0, 1); m.connect(dest);
+      S.anA = ctx.createAnalyser(); S.anB = ctx.createAnalyser(); a.connect(S.anA); b.connect(S.anB);
+      const types = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+      const mime = types.find((x) => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || "";
+      const rec = new MediaRecorder(dest.stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+      const sess = S;
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) sess.recChunks.push(e.data); };
+      rec.start(1000);
+      S.rec = rec; S.recMime = rec.mimeType || mime || "audio/mp4"; S.recOffset = rel(now());
+      log("enregistrement du son démarré (" + S.recMime + ")");
+    } catch (e) {
+      S.errors.push("enregistrement du son impossible : " + e.message);
+      log("⚠️ enregistrement du son impossible : " + e.message);
+    }
+  }
+  function peak(an) {
+    try { const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); return m; } catch { return 0; }
+  }
+
+  // ---------- calculs ----------
+  function cost(s) {
+    const p = PRICES[s.model], u = s.usage;
+    if (!p) return { total: null, known: false };
+    const total = (u.tIn * p.tIn + u.tCache * p.tCache + u.tOut * p.tOut + u.aIn * p.aIn + u.aCache * p.aCache + u.aOut * p.aOut) / 1e6;
+    return { total: Math.round(total * 1e4) / 1e4, known: true };
+  }
+  const q = (a, p) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.max(0, Math.ceil(p * b.length) - 1))] : null; };
+  const sec = (ms) => ms == null ? "–" : (ms / 1e3).toFixed(2) + " s";
+  const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const words = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  const overlap = (a, b) => { if (!a.length || !b.length) return 0; const B = new Set(b); return a.filter((w) => B.has(w)).length / a.length; };
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+
+  function rows(s) {
+    const c = cost(s), dur = s.t0 ? (s.closed ? s.durSec : (now() - s.t0) / 1e3) : 0;
+    const avgW = s.leoWords.length ? (s.leoWords.reduce((a, b) => a + b, 0) / s.leoWords.length).toFixed(1) : "–";
+    const rep = Object.entries(s.openers).filter(([, n]) => n >= 3).map(([k, n]) => "« " + k + " » ×" + n).join(", ") || "aucun";
+    return [
+      ["Modèle / voix / réactivité", s.model + " / " + s.voice + " / " + s.eager],
+      ["Profil fictif", s.profile || "?"],
+      ["Durée", mmss(dur)],
+      ["1re réponse audible (accueil)", sec(s.firstAudio)],
+      ["Réponse après la fin de ta phrase — médiane", sec(q(s.lat, 0.5))],
+      ["— 90 % des réponses en moins de", sec(q(s.lat, 0.9))],
+      ["— plus rapide / plus lente", sec(q(s.lat, 0)) + " / " + sec(q(s.lat, 1))],
+      ["Tours : enfant / Léo", s.turnsChild + " / " + s.turnsLeo],
+      ["Interruptions tentées (pendant que Léo parle)", s.bargeTry],
+      ["— réussies / fausses (bruit, écho)", s.bargeOk + " / " + s.bargeFalse],
+      ["Écho suspecté (Léo s'entend lui-même)", s.echoSuspect],
+      ["Réponses coupées en cours", s.cancelled],
+      ["Longueur moyenne des réponses de Léo", avgW + " mots"],
+      ["Réponses finissant par une question", s.turnsLeo ? Math.round(100 * s.endsQ / s.turnsLeo) + " %" : "–"],
+      ["Débuts de réponse répétés (≥3 fois)", rep],
+      ["Enregistrement du son", audioVerdict(s)],
+      ["Tokens audio entrée / cache / sortie (reçus d'OpenAI)", s.usage.aIn + " / " + s.usage.aCache + " / " + s.usage.aOut],
+      ["Tokens texte entrée / cache / sortie (reçus d'OpenAI)", s.usage.tIn + " / " + s.usage.tCache + " / " + s.usage.tOut],
+      ["Coût ESTIMÉ (tokens reçus × prix publics ; la facture fait foi)", c.known ? c.total.toFixed(4) + " $" + (dur > 20 ? " (≈ " + (c.total / (dur / 60)).toFixed(3) + " $/min)" : "") : "prix inconnu pour ce modèle"],
+      ["Transcription des phrases (durée reçue d'OpenAI)", s.sttSec ? s.sttSec.toFixed(0) + " s (coût non compté ci-dessus)" : "non fournie"],
+      ["Réponses avec consommation reçue", s.usageN + " / " + s.respN],
+      ["Phrases non reconnues (échec ou vide)", s.sttFail + s.tl.filter((u) => u.who === "enfant" && u.stt === "vide").length],
+      ["Erreurs", s.errors.length ? s.errors.slice(-3).join(" | ") : "aucune"]
+    ];
+  }
+  function audioVerdict(s) {
+    if (!s.recAudio) return "désactivé";
+    if (!s.rec) return "❌ ÉCHEC : le son n'a pas pu être enregistré (voir Erreurs)";
+    const leoSpoke = s.tl.some((l) => l.who === "leo" && l.aStart != null);
+    const a = s.lvlA > 0.01 ? "micro OK" : "⚠️ micro SILENCIEUX";
+    const b = !leoSpoke ? "Léo n'a pas parlé" : s.lvlB > 0.01 ? "voix de Léo OK" : "❌ voix de Léo ABSENTE de l'enregistrement (Safari bloque probablement la capture) : fichier INCOMPLET";
+    return a + " · " + b + " (niveaux max " + s.lvlA.toFixed(2) + " / " + s.lvlB.toFixed(2) + " ; le son commence " + (s.recOffset / 1e3).toFixed(1) + " s après le début de la session)";
+  }
+  function render() {
+    const s = S || last;
+    $("stats").innerHTML = s ? rows(s).map(([k, v]) => "<tr><td>" + esc(k) + "</td><td>" + esc(v) + "</td></tr>").join("") : "<tr><td>Pas encore d'essai.</td></tr>";
+    $("report").value = report();
+  }
+
+  // ---------- avis de l'adulte ----------
+  const CRIT = [["nat", "Naturel de la conversation"], ["vit", "Rapidité ressentie"], ["hum", "Humour / personnalité"], ["fr", "Qualité du français"], ["comp", "Compréhension (enfant)"], ["int", "Interruptions"], ["echo", "Pas de déclenchement sur sa propre voix"]];
+  $("notes").innerHTML = CRIT.map(([k, l]) => "<div class='row'><select id='n_" + k + "'><option value=''>–</option>" + [1, 2, 3, 4, 5].map((n) => "<option>" + n + "</option>").join("") + "</select> " + l + "</div>").join("");
+  CRIT.forEach(([k]) => $("n_" + k).onchange = render);
+  $("comment").oninput = render;
+
+  // ---------- rapport ----------
+  function classicSummary() {
+    let recs = [];
+    try { recs = (JSON.parse(localStorage.getItem("leo_diag_v80") || "[]") || []).filter((r) => r.o === "voix"); } catch {}
+    if (!recs.length) return "Léo habituel (v80) : aucune mesure sur cet iPad (active « Diagnostic » dans l'Espace parent de la v80, puis parle avec Léo).";
+    const st = (k) => { const a = recs.map((r) => r[k]).filter((v) => typeof v === "number"); return a.length ? "médiane " + sec(q(a, 0.5)) + ", 90 % " + sec(q(a, 0.9)) + ", min " + sec(q(a, 0)) + ", max " + sec(q(a, 1)) + " (n=" + a.length + ")" : "–"; };
+    const cnt = (f) => recs.filter((r) => (r.flags || "").indexOf(f) >= 0).length;
+    return ["Léo habituel (v80, " + recs.length + " tours à la voix, depuis la fin de la phrase de l'enfant) :",
+      "- transcription reçue : " + st("stt"), "- 1er mot du cerveau : " + st("tok1"), "- 1er son reçu : " + st("audio1"),
+      "- Léo commence à parler : " + st("voix"),
+      "- interruptions " + cnt("interruption") + ", fausses " + cnt("fausse-interruption") + ", coupures 8 s " + cnt("coupe8s") + ", erreurs " + recs.filter((r) => r.err).length].join("\n");
+  }
+  function report() {
+    const s = S || last;
+    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v2) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
+    if (s) {
+      L.push("Session : " + (s.startedAt ? s.startedAt.toLocaleTimeString("fr-FR") : "–") + " · fin : " + (s.endReason || "en cours"));
+      rows(s).forEach(([k, v]) => L.push(k + " : " + v));
+    } else L.push("Aucun essai realtime pour l'instant.");
+    L.push("", "Limites de mesure :",
+      "- Temps : horloge de l'iPad à la réception des événements OpenAI (précision ≈ 0,1 s). « Réponse en X s » = de la fin de parole DÉTECTÉE par OpenAI au début du son de Léo ; la vraie fin de phrase est un peu plus tôt.",
+      "- Phrases de la personne : transcription séparée (gpt-transcribe), peut différer de ce que le modèle a compris.",
+      "- Réponse coupée : « entendu ≈ » est une estimation au débit moyen de Léo ; le texte généré complet n'a PAS été entièrement prononcé.",
+      "- Consommation : tokens reçus d'OpenAI ; le coût est une ESTIMATION (prix publics), transcription non comptée ; la facture OpenAI fait foi.");
+    L.push("", "Avis de l'adulte (1 à 5) :");
+    CRIT.forEach(([k, l]) => L.push("- " + l + " : " + ($("n_" + k).value || "–")));
+    L.push("Commentaire : " + ($("comment").value.trim() || "–"));
+    L.push("", classicSummary());
+    if (s && s.tl.length && s.recorded) L.push("", "--- Conversation ---", transcript(s));
+    return L.join("\n");
+  }
+  function saveReport() {
+    try {
+      const all = JSON.parse(localStorage.getItem(REPORTS_KEY) || "[]");
+      all.push({ d: new Date().toISOString(), txt: report().split("\n--- Conversation ---")[0] });
+      localStorage.setItem(REPORTS_KEY, JSON.stringify(all.slice(-10)));
+    } catch {}
+    showOld();
+  }
+  function showOld() {
+    let all = [];
+    try { all = JSON.parse(localStorage.getItem(REPORTS_KEY) || "[]"); } catch {}
+    $("old").innerHTML = all.length ? "" : "<div class='mut'>Aucun.</div>";
+    all.slice().reverse().forEach((r) => {
+      const b = document.createElement("button");
+      b.style.cssText = "font-size:14px;padding:8px 12px;margin:4px 0;display:block";
+      b.textContent = "📋 Copier le rapport du " + new Date(r.d).toLocaleString("fr-FR");
+      b.onclick = () => copy(r.txt);
+      $("old").append(b);
+    });
+  }
+  async function copy(txt) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch {}
+    if (!ok) { const r = $("report"); r.value = txt; r.removeAttribute("readonly"); r.select(); try { ok = document.execCommand("copy"); } catch {} r.setAttribute("readonly", ""); }
+    $("copied").textContent = ok ? "✅ Copié ! Colle-le dans la conversation." : "Sélectionne le texte du rapport et copie-le à la main.";
+  }
+  $("copy").onclick = () => { render(); copy($("report").value); };
+  $("refresh").onclick = render;
+
+  // ---------- transcription horodatée + export ----------
+  const ts = (ms) => ms == null ? "  ?  " : String(Math.floor(ms / 6e4)).padStart(2, "0") + ":" + (ms % 6e4 / 1e3).toFixed(1).padStart(4, "0");
+  const startOf = (x) => x.who === "info" ? x.at : x.who === "enfant" ? (x.start != null ? x.start : x.end) : (x.aStart != null ? x.aStart : x.created);
+  function wps(s) {
+    const r = s.tl.filter((l) => l.who === "leo" && !l.cut && l.text && l.aStart != null && l.aEnd != null && l.aEnd - l.aStart > 1e3).map((l) => words(l.text).length / ((l.aEnd - l.aStart) / 1e3));
+    return q(r, 0.5) || 2.7;
+  }
+  function turns(s) {
+    const v = wps(s);
+    return s.tl.slice().sort((a, b) => (startOf(a) || 0) - (startOf(b) || 0)).map((x) => {
+      if (x.who === "info") return { qui: "info", a_ms: x.at, texte: x.text };
+      if (x.who === "enfant") return { qui: "utilisateur", debut_ms: x.start, fin_ms: x.end, texte_reconnu: x.text, reconnaissance: x.stt, pendant_que_leo_parlait: x.bargeIn, remarque: x.note || null };
+      const played = x.truncMs != null ? x.truncMs : (x.aStart != null && x.aEnd != null ? x.aEnd - x.aStart : null);
+      const o = { qui: "leo", reponse_creee_ms: x.created, debut_voix_ms: x.aStart, fin_voix_ms: x.aEnd, delai_reponse_ms: x.latency, accueil: !!x.greeting, statut: x.status, coupee: x.cut, texte_genere: x.text || null };
+      if (x.cut) {
+        o.audio_joue_ms = played;
+        const w = String(x.text || "").split(/\s+/).filter(Boolean), n = played == null ? null : Math.max(0, Math.round(played / 1e3 * v));
+        o.texte_probablement_entendu = n == null ? null : w.slice(0, n).join(" ") + (n < w.length ? " …" : "");
+        o.note = "Réponse coupée : seul le début a été prononcé. 'texte_probablement_entendu' est une estimation (" + v.toFixed(1) + " mots/s).";
+      }
+      if (x.aStart == null && !x.cut) o.note = "Réponse générée mais jamais jouée (annulée avant le son).";
+      return o;
+    });
+  }
+  function transcript(s) {
+    const L = [];
+    turns(s).forEach((x) => {
+      if (x.qui === "info") { L.push("[" + ts(x.a_ms) + "] ——— " + x.texte + " ———"); return; }
+      if (x.qui === "utilisateur") {
+        L.push("[" + ts(x.debut_ms) + " → " + ts(x.fin_ms) + "] UTILISATEUR" + (x.pendant_que_leo_parlait ? " (pendant que Léo parlait)" : "") + " : " + (x.texte_reconnu ? "« " + x.texte_reconnu + " »" : "(" + x.reconnaissance + ")") + (x.remarque ? "  ⚠️ " + x.remarque : ""));
+      } else {
+        const d = x.delai_reponse_ms != null ? (x.accueil ? " (accueil, son après " : " (réponse en ") + (x.delai_reponse_ms / 1e3).toFixed(1) + " s)" : "";
+        if (x.coupee) L.push("[" + ts(x.debut_voix_ms) + " → " + ts(x.fin_voix_ms) + "] LÉO ✂️ COUPÉ après " + (x.audio_joue_ms != null ? (x.audio_joue_ms / 1e3).toFixed(1) + " s" : "?") + d + "\n      entendu ≈ « " + (x.texte_probablement_entendu || "") + " »\n      (texte généré complet, PAS entièrement prononcé : « " + (x.texte_genere || "") + " »)");
+        else if (x.debut_voix_ms == null) L.push("[" + ts(x.reponse_creee_ms) + "] LÉO (réponse annulée avant de parler)" + (x.texte_genere ? " : « " + x.texte_genere + " »" : ""));
+        else L.push("[" + ts(x.debut_voix_ms) + " → " + ts(x.fin_voix_ms) + "] LÉO" + d + " : « " + (x.texte_genere || "") + " »");
+      }
+    });
+    return L.join("\n");
+  }
+  function exportData(s) {
+    const c = cost(s), stamp = (s.startedAt || new Date()).toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const ext = /webm/.test(s.recMime) ? "webm" : "m4a";
+    const data = {
+      type: "Léo Realtime — conversation de test", version_prototype: "v2", date: s.startedAt ? s.startedAt.toISOString() : null,
+      appareil: navigator.userAgent, modele: s.model, voix: s.voice, reactivite: s.eager, duree_max_s: s.maxSec,
+      duree_s: Math.round(s.durSec || 0), fin: s.endReason,
+      horloge: "Tous les temps sont en millisecondes depuis le début de la session (connexion audio établie).",
+      audio: s.blob ? { fichier: "leo_realtime_" + stamp + "." + ext, format: s.recMime, debut_du_son_ms: s.recOffset, canaux: "gauche = micro de l'iPad (enfant/adulte, après annulation d'écho) ; droite = voix de Léo telle que reçue", niveau_max_micro: +s.lvlA.toFixed(3), niveau_max_leo: +s.lvlB.toFixed(3) } : (s.recAudio ? { erreur: "son non disponible", niveau_max_leo: +s.lvlB.toFixed(3) } : null),
+      mesures: Object.fromEntries(rows(s)),
+      consommation: { tokens: s.usage, cout_estime_usd: c.total, source: "jetons renvoyés par OpenAI dans response.done × prix publics ; transcription non comptée" },
+      erreurs: s.errors, avis_adulte: Object.fromEntries(CRIT.map(([k, l]) => [l, $("n_" + k).value || null])), commentaire: $("comment").value.trim() || null,
+      conversation: turns(s)
+    };
+    const txt = report();
+    return { stamp, ext, json: JSON.stringify(data, null, 2), txt };
+  }
+  function exportReady() {
+    const s = last, has = !!(s && s.recorded && s.tl.length);
+    $("exportBtn").disabled = !has; $("wipeBtn").disabled = !has;
+    const files = has ? filesOf(s) : [];
+    $("shareBtn").style.display = has && navigator.canShare && navigator.canShare({ files }) ? "" : "none";
+    $("shareBtn").disabled = !has;
+    $("exportMsg").textContent = has ? "Prêt : rapport texte + JSON" + (s.blob ? " + son (" + (s.blob.size / 1e6).toFixed(1) + " Mo)" : s.recAudio ? " (son indisponible : voir le journal)" : "") + ". Exporte-les avant de fermer la page." : "";
+  }
+  function filesOf(s) {
+    const e = exportData(s), F = [new File([e.txt], "leo_realtime_" + e.stamp + ".txt", { type: "text/plain" }), new File([e.json], "leo_realtime_" + e.stamp + ".json", { type: "application/json" })];
+    if (s.blob) F.push(new File([s.blob], "leo_realtime_" + e.stamp + "." + e.ext, { type: s.recMime }));
+    return F;
+  }
+  $("exportBtn").onclick = async () => {
+    if (!last) return;
+    const F = filesOf(last);
+    for (const f of F) {
+      const a = document.createElement("a"), u = URL.createObjectURL(f);
+      a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 6e4);
+      await new Promise((r) => setTimeout(r, 900));
+    }
+    $("exportMsg").textContent = "✅ " + F.length + " fichiers enregistrés dans Téléchargements (app Fichiers). Envoie-les à ChatGPT / Claude.";
+  };
+  $("shareBtn").onclick = async () => {
+    if (!last) return;
+    try { await navigator.share({ files: filesOf(last), title: "Léo Realtime — test" }); } catch (e) { if (e.name !== "AbortError") $("exportMsg").textContent = "Partage impossible : utilise « Exporter »."; }
+  };
+  $("wipeBtn").onclick = () => {
+    if (last) { last.tl = []; last.users = {}; last.leos = {}; last.blob = null; last.recChunks = []; last.recorded = false; }
+    exportReady(); render();
+    $("exportMsg").textContent = "🗑️ Enregistrements supprimés de cette page.";
+  };
+  // ---------- activation (code parent) ----------
+  function lockRec(running) { $("recOn").disabled = running; $("recOff").disabled = running; }
+  $("recOn").onclick = () => {
+    if (!$("recConsent").checked) { $("recMsg").textContent = "Coche d'abord la case : tout le monde doit être au courant."; return; }
+    if (/^\d{4}$/.test(settings.pin || "") && $("recPin").value.trim() !== settings.pin) { $("recMsg").textContent = "Code parent incorrect."; return; }
+    REC.on = true; REC.audio = $("recAudio").checked; $("recPin").value = "";
+    $("recSetup").style.display = "none"; $("recActive").style.display = ""; $("recBadgeOff").style.display = "none";
+    $("recWhat").textContent = REC.audio ? "texte + son, pour les prochaines sessions" : "texte seulement, pour les prochaines sessions";
+    $("recMsg").textContent = "";
+  };
+  $("recOff").onclick = () => {
+    REC.on = false;
+    $("recSetup").style.display = ""; $("recActive").style.display = "none"; $("recBadgeOff").style.display = ""; $("recConsent").checked = false;
+  };
+
+  function setState(cls, txt) { const e = $("state"); e.className = cls; e.textContent = txt; }
+  function log(m) { const e = $("log"); e.textContent = new Date().toLocaleTimeString("fr-FR") + "  " + m + "\n" + e.textContent.slice(0, 6000); }
+  $("maxMin").onchange = () => { if (!S) $("chrono").textContent = "0:00 / " + $("maxMin").value + ":00"; };
+
+  access(); render(); showOld();
+})();
+</script>
+</body>
+</html>
