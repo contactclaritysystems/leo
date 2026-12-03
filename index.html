@@ -651,7 +651,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v77</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v77</span><span class="note" style="font-weight:400"> + diagnostic v80</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -744,6 +744,15 @@
           <div id="bkStatus" class="muted"></div>
           <button type="button" id="bkNow" class="small-btn grey">☁️ Sauvegarder maintenant</button>
           <button type="button" id="bkRestore" class="small-btn grey">⬇️ Récupérer la sauvegarde</button>
+        </div>
+        <div class="card" id="diagCard">
+          <h3>⏱️ Diagnostic des temps de réponse (v80)</h3>
+          <p class="note">Mesure, sur cet appareil seulement, le temps entre la fin de la phrase de l’enfant et chaque étape de la réponse de Léo. Ne change rien au fonctionnement de Léo. Aucun son et aucun texte ne sont enregistrés : seulement des durées, le modèle utilisé, la voix et le nombre de caractères.</p>
+          <label class="check"><input type="checkbox" id="diagOn"><span>Activer les mesures</span></label>
+          <div id="diagStats" class="muted" style="overflow-x:auto"></div>
+          <button type="button" id="diagShow" class="small-btn grey">🔄 Afficher les mesures</button>
+          <button type="button" id="diagCsv" class="small-btn grey">📄 Exporter (CSV)</button>
+          <button type="button" id="diagClear" class="small-btn grey">🗑️ Effacer les mesures</button>
         </div>
       </section>
 
@@ -906,6 +915,49 @@
 /* Code compilé pour Safari 15 et plus (iPad et iPhone récents) */
 (() => {
   const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtvYnFkaXNmaHFpcWVzZ2x2cWt5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2MTUwMzAsImV4cCI6MjEwODE5MTAzMH0.ZG_eKTztzEN581EQCbTNhtbR4YlMc-F11nInicAWdvg";
+
+  /* v80 — DIAGNOSTIC SEULEMENT : mesure des temps, aucun effet sur Léo. Aucun audio ni texte enregistré. */
+  const DG = (() => {
+    const KEY = "leo_diag_v80", ON = "leo_diag_v80_on", MAX = 300;
+    const PRICE = { sttMin: 0.0045, ttsChar: 13e-6 };
+    let recs = [], cur = null, pend = { n: 0, sec: 0 }, saveT = 0;
+    const pn = () => (window.performance && performance.now ? performance.now() : Date.now());
+    const on = () => { try { return localStorage.getItem(ON) === "1"; } catch { return false; } };
+    try { recs = JSON.parse(localStorage.getItem(KEY) || "[]") || []; } catch { recs = []; }
+    const save = () => {
+      if (saveT) return;
+      saveT = setTimeout(() => { saveT = 0; try { localStorage.setItem(KEY, JSON.stringify(recs.slice(-MAX))); } catch {} }, 2e3);
+    };
+    const open = (endAt, o) => {
+      const now = pn(), ago = endAt ? Math.max(0, Date.now() - endAt) : 0;
+      cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: new Date().toISOString().slice(0, 16), t0: now - ago, o: o.o || "voix", cap: o.cap || 0, spec: o.spec ? 1 : 0, sttN: pend.n, sttSec: Math.round(pend.sec * 10) / 10, flags: "" };
+      pend = { n: 0, sec: 0 };
+      recs.push(cur);
+      if (recs.length > MAX) recs = recs.slice(-MAX);
+      save();
+    };
+    const safe = (f) => function () { if (!on()) return; try { return f.apply(null, arguments); } catch {} };
+    return {
+      on,
+      turn: safe((endAt, o) => open(endAt, o || {})),
+      mark: safe((k) => {
+        if (k === "send" && (!cur || cur.send != null)) open(0, { o: "texte" });
+        if (!cur || cur[k] != null) return;
+        cur[k] = Math.round(pn() - cur.t0);
+        save();
+      }),
+      set: safe((k, v) => { if (cur && cur[k] == null) { cur[k] = v; save(); } }),
+      flag: safe((f) => { if (cur && cur.flags.indexOf(f) < 0) { cur.flags += (cur.flags ? " " : "") + f; save(); } }),
+      err: safe((w) => { if (cur) { cur.err = (cur.err ? cur.err + " " : "") + w; save(); } }),
+      stt: safe((bytes) => { pend.n++; pend.sec += Math.max(0, bytes - 44) / 32e3; if (cur && cur.stt == null) { cur.sttN++; cur.sttSec = Math.round((cur.sttSec + Math.max(0, bytes - 44) / 32e3) * 10) / 10; } }),
+      voix: safe((r) => { if (cur && r && r.headers) { const v = r.headers.get("X-Leo-Voix"); if (v && !cur.voix_fournisseur) cur.voix_fournisseur = v; } }),
+      ttsChars: safe((n) => { if (cur) { cur.ttsCh = (cur.ttsCh || 0) + n; save(); } }),
+      all: () => recs.slice(),
+      clear: () => { recs = []; cur = null; try { localStorage.removeItem(KEY); } catch {} },
+      setOn: (v) => { try { localStorage.setItem(ON, v ? "1" : "0"); } catch {} },
+      PRICE
+    };
+  })();
   const FUNCTION_URL = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/hyper-action";
   const TTS_URL = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/quick-handler";
   const PROFILES_KEY = "leo_profiles_v2";
@@ -2932,11 +2984,15 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || /^voice_\d{1,6}$/.test(id) ? id : "voice_3141";
   }
   function ttsRequest(seg, voice, style) {
+    DG.ttsChars(Math.min(2e3, seg.t.length));
     return fetchWithTimeout(TTS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": "Bearer " + SUPABASE_ANON_KEY, "apikey": SUPABASE_ANON_KEY },
       body: JSON.stringify({ text: seg.t.slice(0, 2e3), voice, lang: seg.lang, style: style || "", format: "pcm", pace: Number(settings.rate) || 1 })
-    }, 25e3);
+    }, 25e3).then((r) => {
+      DG.voix(r);
+      return r;
+    });
   }
   function voPlay(respPromise, token, squeeze) {
     const prev = VO.chain;
@@ -2991,6 +3047,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
             const at = voSchedule(g, 24e3);
             if (!started) {
               started = true;
+              DG.set("attente", Math.round(Math.max(0, at - ctx.currentTime) * 1e3));
               voiceStartedAt(at);
             }
           };
@@ -3012,6 +3069,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
             }
             if (r.done) break;
             let bytes = r.value;
+            DG.mark("audio1");
             if (carry) {
               const b = new Uint8Array(carry.length + bytes.length);
               b.set(carry);
@@ -3244,6 +3302,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         ttsFailures++;
         const reason = error.name === "AbortError" ? "trop lente" : error.name === "NotAllowedError" ? "son bloqué, appuie sur 🔊" : error.message || "erreur";
         const msg = "Voix naturelle indisponible (" + reason + ") : voix du téléphone utilisée.";
+        DG.err("voix");
         if (ttsFailures <= 1 || opts.test) $("status").textContent = msg;
         $("voiceTestStatus").textContent = "⚠️ " + msg;
       }
@@ -3828,6 +3887,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         try {
           const j = JSON.parse(d);
           const c = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+          if (j.model) DG.set("model", String(j.model).slice(0, 40));
+          if (c) DG.mark("tok1");
           if (c) raw += c;
         } catch {
         }
@@ -3845,6 +3906,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           const t = speechSource(cleanText(m[1])).trim();
           if (t.length >= 3) {
             early.text = t;
+            DG.mark("phrase1");
             early.promise = speak(t);
             early.tok = speakToken;
             early.n = 1;
@@ -3940,6 +4002,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       ...conversation.map((m, i) => ({ role: m.role, content: forModel(m, i === lastDrawing) })),
       { role: "user", content: images.length ? [{ type: "text", text: sentText }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))] : sentText }
     ];
+    DG.mark("send");
     const early = { text: "", promise: null, tok: 0, n: 0, stream: canStreamVoice() };
     HF.barged = false;
     try {
@@ -3952,6 +4015,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       let raw;
       if (/event-stream/.test(response.headers.get("content-type") || "")) {
         raw = await readStream(response, settings.autoRead || viaVoice || R.on ? early : null);
+        DG.mark("chatEnd");
+        DG.set("chars", raw.length);
       } else {
         const data = await response.json();
         raw = data?.choices?.[0]?.message?.content;
@@ -4058,6 +4123,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       }
       stickBottom = false;
       addMessage("assistant", "Je n’ai pas réussi à répondre. Tu peux réessayer.", null, false);
+      DG.err("chat");
       $("status").textContent = friendlyError(error);
       robotOnError();
     } finally {
@@ -6158,6 +6224,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         HF.floor = Math.min(0.06, Math.max(HF.floor, avg / 2.4));
         micLog("bruit continu : seuil relevé à " + hfThreshold().toFixed(4));
       }
+      DG.flag("coupe" + Math.round(maxCap / 1e3) + "s");
       hfFinish();
       return;
     }
@@ -6191,6 +6258,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const rep2 = R.expectEn && Date.now() < R.expectEn.until;
     if (realStop(t) || rep2 && ownWords(t).length >= 1) {
       micLog("interruption confirmée : « " + t + " »");
+      DG.flag("interruption");
       HF.soft = false;
       HF.barged = true;
       HF.bargeK = Math.max(2.2, HF.bargeK * 0.9);
@@ -6278,6 +6346,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   function sttRequest(blob, purpose) {
     (HF.sent = HF.sent || []).push(Date.now());
+    if (purpose !== "wake" && !HF.testOnly) DG.stt(blob.size || 0);
     if (purpose === "wake") hfDayCount(true);
     return blobToBase64(blob).then((audio) => fetchWithTimeout(FUNCTION_URL, {
       method: "POST",
@@ -6318,6 +6387,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   player.addEventListener("playing", () => onVoiceStart());
   function onVoiceStart() {
+    DG.mark("voix");
     if (!P.wait) return;
     P.wait = false;
     P.audio = Date.now();
@@ -6372,6 +6442,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     HF.checks.push(now);
     if (!spec && !hfCanSend()) return;
     if (HF.onTest) HF.onTest("🎙️ son capté (" + (capMs / 1e3).toFixed(1) + " s) → envoi…");
+    if (HF.mode !== "wake" && !HF.testOnly) DG.turn(endAt, { cap: capMs, spec: !!spec });
     hfTranscribe(spec ? spec.p : sttRequest(encodeWav(bufs, Mic.rate), HF.mode === "wake" ? "wake" : "talk"), capMs, endAt, barge, near);
   }
   const HALLU_RE = /amara|sous-titr|merci d['’]avoir regard|abonnez|un enfant parle [àa] l[ée]o|pour ses devoirs ou pour jouer|^\W*$/i;
@@ -6393,6 +6464,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   function hfFalseBarge() {
     HF.falseBarge++;
+    DG.flag("fausse-interruption");
     micLog("interruption pour rien (" + HF.falseBarge + ")");
     HF.bargeK = Math.min(5, HF.bargeK * 1.25);
     if (HF.lastPeak) HF.echo = Math.min(0.2, Math.max(HF.echo, HF.lastPeak / 2));
@@ -6412,8 +6484,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     let text = "";
     try {
       text = await request;
+      if (mode !== "wake" && !test) DG.mark("stt");
     } catch (err) {
       HF.pending = false;
+      if (mode !== "wake" && !test) DG.err("stt");
       if (test) {
         if (HF.onTest) HF.onTest("⚠️ " + (capMs / 1e3).toFixed(1) + " s de son → erreur serveur : " + friendlyError(err));
         return;
@@ -6442,6 +6516,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         return;
       }
       micLog("interruption confirmée : « " + text + " »");
+      DG.flag("interruption");
       HF.barged = true;
       if (speakingNow() || speechActive > 0) stopSpeaking();
     }
@@ -7036,6 +7111,51 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden" && bkDirty) bkSave();
   });
+  /* v80 — panneau du diagnostic (Espace parent) */
+  (() => {
+    const box = document.getElementById("diagStats"), chk = document.getElementById("diagOn");
+    if (!box || !chk) return;
+    const STEPS = [["stt", "Transcription reçue"], ["send", "Question envoyée"], ["tok1", "1er mot du cerveau"], ["phrase1", "1re phrase prête"], ["audio1", "1er son reçu"], ["voix", "Léo commence à parler"], ["chatEnd", "Réponse complète"]];
+    const COLS = ["id", "d", "o", "cap", "spec", "sttN", "sttSec", "stt", "send", "tok1", "phrase1", "audio1", "attente", "voix", "chatEnd", "model", "voix_fournisseur", "chars", "ttsCh", "flags", "err"];
+    const q = (a, p) => a[Math.min(a.length - 1, Math.max(0, Math.ceil(p * a.length) - 1))];
+    const s1 = (ms) => ms == null ? "–" : (ms / 1e3).toFixed(2) + " s";
+    const render = () => {
+      chk.checked = DG.on();
+      const recs = DG.all().filter((r) => r.o === "voix");
+      if (!recs.length) { box.innerHTML = "<p>Aucune mesure pour l’instant." + (DG.on() ? " Parle avec Léo en mode robot, puis reviens ici." : "") + "</p>"; return; }
+      let h = "<p>" + recs.length + " tours mesurés (conversation à la voix). Temps comptés depuis la fin de la phrase de l’enfant.</p><table style='border-collapse:collapse;font-size:13px'><tr><th style='text-align:left'>Étape</th><th>médiane</th><th>90 %</th><th>min</th><th>max</th><th>n</th></tr>";
+      for (const [k, lab] of STEPS) {
+        const a = recs.map((r) => r[k]).filter((v) => typeof v === "number").sort((x, y) => x - y);
+        h += "<tr><td>" + lab + "</td><td>" + (a.length ? s1(q(a, 0.5)) : "–") + "</td><td>" + (a.length ? s1(q(a, 0.9)) : "–") + "</td><td>" + (a.length ? s1(a[0]) : "–") + "</td><td>" + (a.length ? s1(a[a.length - 1]) : "–") + "</td><td>" + a.length + "</td></tr>";
+      }
+      h += "</table>";
+      const cnt = (f) => recs.filter((r) => (r.flags || "").indexOf(f) >= 0).length;
+      const errs = recs.filter((r) => r.err).length, spec = recs.filter((r) => r.spec).length;
+      const sttMin = recs.reduce((t, r) => t + (r.sttSec || 0), 0) / 60, ttsCh = DG.all().reduce((t, r) => t + (r.ttsCh || 0), 0);
+      const models = {}, voices = {};
+      DG.all().forEach((r) => { if (r.model) models[r.model] = (models[r.model] || 0) + 1; if (r.voix_fournisseur) voices[r.voix_fournisseur] = (voices[r.voix_fournisseur] || 0) + 1; });
+      const fmt = (o) => Object.keys(o).map((k) => k + " ×" + o[k]).join(", ") || "–";
+      h += "<p>Transcription anticipée : " + spec + "/" + recs.length + " · interruptions : " + cnt("interruption") + " · fausses interruptions : " + cnt("fausse-interruption") + " · coupures 8 s : " + cnt("coupe8s") + " · erreurs : " + errs + "</p>";
+      h += "<p>Modèles : " + fmt(models) + "<br>Voix : " + fmt(voices) + "</p>";
+      h += "<p>Coût estimé (approximatif, prix à vérifier) : transcription ≈ " + (sttMin * DG.PRICE.sttMin).toFixed(3) + " $ (" + sttMin.toFixed(1) + " min d’audio envoyées, partiels compris) · voix ≈ " + (ttsCh * DG.PRICE.ttsChar).toFixed(3) + " $ (" + ttsCh + " caractères). Le cerveau n’est pas chiffré ici.</p>";
+      box.innerHTML = h;
+    };
+    chk.addEventListener("change", () => { DG.setOn(chk.checked); render(); });
+    document.getElementById("diagShow").addEventListener("click", render);
+    document.getElementById("diagClear").addEventListener("click", () => { DG.clear(); render(); });
+    document.getElementById("diagCsv").addEventListener("click", () => {
+      const rows = [COLS.join(";")].concat(DG.all().map((r) => COLS.map((c) => { const v = c === "voix_fournisseur" ? r.voix_fournisseur : r[c]; return v == null ? "" : String(v).replace(/[;\n\r]/g, " "); }).join(";")));
+      const url = URL.createObjectURL(new Blob(["﻿" + rows.join("\n")], { type: "text/csv" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "leo_diagnostic_" + new Date().toISOString().slice(0, 10) + ".csv";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5e3);
+    });
+    render();
+  })();
   $("bkNow").addEventListener("click", async () => {
     bkShow("☁️ Sauvegarde en cours…");
     if (await bkSave()) bkShow("✅ Sauvegardé ! " + bkStatusText().replace("✅ ", ""));
