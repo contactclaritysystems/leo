@@ -43,13 +43,14 @@
     <label>Voix <select id="voice"><option value="marin">marin</option><option value="cedar">cedar</option><option value="coral">coral</option><option value="sage">sage</option><option value="ash">ash</option></select></label>
     <label>Réactivité <select id="eager"><option value="auto">normale</option><option value="high">rapide (coupe plus vite)</option><option value="low">patiente (attend plus)</option></select></label>
     <label>Durée max <select id="maxMin"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="10">10 min</option></select></label>
+    <label>Ville pour la météo <input type="text" id="city" style="width:220px" autocomplete="off"></label> <span id="cityMsg" class="mut"></span>
   </div>
   <div class="mut" style="margin-top:6px">⚠️ Service payant (OpenAI). Coût estimé affiché en direct. Le serveur impose une durée maximale et des minutes par jour.</div>
 </div>
 
 <div class="card" id="recCard">
   <b>🎙️ Enregistrement de test</b> <span id="recBadgeOff" class="mut">— désactivé</span>
-  <div class="mut">Désactivé par défaut. Quand il est activé : transcription horodatée de toute la conversation, et (si tu le coches) le son des deux côtés. Tout reste dans la mémoire de cette page : rien n'est envoyé sur nos serveurs. Ça s'efface à la fermeture de la page ou avec le bouton « Supprimer ».</div>
+  <div class="mut">Désactivé par défaut. La conversation écrite est toujours dans le rapport ; ceci sert seulement à enregistrer aussi le son des deux côtés (si tu le coches) et à exporter les fichiers. Tout reste dans la mémoire de cette page : rien n'est envoyé sur nos serveurs. Ça s'efface à la fermeture de la page ou avec le bouton « Supprimer ».</div>
   <div id="recSetup" style="margin-top:8px">
     <label class="row"><input type="checkbox" id="recAudio" checked> Enregistrer aussi le son (micro + voix de Léo)</label>
     <label class="row"><input type="checkbox" id="recConsent"> Toutes les personnes présentes savent que la conversation est enregistrée</label>
@@ -88,14 +89,14 @@
 
 <div class="card">
   <b>📋 Rapport à copier-coller</b>
-  <div class="mut">Après l'essai : touche « Copier le rapport » puis colle-le dans la conversation avec Claude / ChatGPT. Il contient aussi les mesures du Léo habituel (v80) si le diagnostic y est activé sur cet iPad.</div>
+  <div class="mut">Après l'essai : touche « Copier le rapport » puis colle-le dans la conversation avec Claude. Le rapport contient TOUTE la conversation écrite (pas le son). Si tu as fermé la page, il est gardé plus bas dans « Rapports précédents ». Il contient aussi les mesures du Léo habituel (v80) si le diagnostic y est activé sur cet iPad.</div>
   <div class="row" style="margin:8px 0">
     <button id="copy">📋 Copier le rapport</button>
     <button id="refresh">🔄 Mettre à jour</button>
   </div>
   <textarea id="report" readonly style="min-height:200px"></textarea>
   <div class="mut" id="copied"></div>
-  <details style="margin-top:8px"><summary>Rapports précédents (gardés sur cet iPad)</summary><div id="old"></div></details>
+  <details style="margin-top:8px" open><summary>Rapports précédents, avec la conversation (les 5 derniers, gardés seulement sur cet appareil)</summary><div id="old"></div><button id="wipeOld" style="font-size:14px;padding:8px 12px;margin-top:6px">🗑️ Effacer les rapports gardés</button></details>
 </div>
 
 <details class="card"><summary>Journal technique</summary><div id="log"></div></details>
@@ -115,6 +116,74 @@
   let settings = {};
   try { settings = JSON.parse(localStorage.getItem("leo_settings_v3") || "{}") || {}; } catch {}
 
+  // ---------- v8 : outils (heure + météo, exécutés ici ; aucune clé, rien d'envoyé sur nos serveurs) ----------
+  const CITY_KEY = "leo_rt_city", GEO_KEY = "leo_rt_geo";
+  const CITY_DEF = { name: "Châteauneuf-les-Martigues", lat: 43.3836, lon: 5.1647 };
+  let city = CITY_DEF.name;
+  try { city = localStorage.getItem(CITY_KEY) || CITY_DEF.name; } catch {}
+  async function geo() {
+    const n = city.trim() || CITY_DEF.name;
+    if (n.toLowerCase() === CITY_DEF.name.toLowerCase()) return CITY_DEF;
+    try { const g = JSON.parse(localStorage.getItem(GEO_KEY) || "null"); if (g && g.q === n) return g; } catch {}
+    const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name=" + encodeURIComponent(n));
+    const d = await r.json();
+    const x = d && d.results && d.results[0];
+    if (!x) throw Error("ville « " + n + " » introuvable");
+    const g = { q: n, name: x.name, lat: x.latitude, lon: x.longitude };
+    try { localStorage.setItem(GEO_KEY, JSON.stringify(g)); } catch {}
+    return g;
+  }
+  const WMO = (c) => c === 0 ? "grand soleil" : c === 1 ? "plutôt ensoleillé" : c === 2 ? "quelques nuages" : c === 3 ? "ciel couvert, gris" : c === 45 || c === 48 ? "brouillard"
+    : c >= 51 && c <= 57 ? "petite bruine" : c >= 61 && c <= 67 ? (c >= 65 ? "forte pluie" : "pluie") : c >= 71 && c <= 77 ? "neige" : c >= 80 && c <= 82 ? "averses de pluie"
+    : c >= 85 && c <= 86 ? "averses de neige" : c >= 95 ? "orage" : "temps variable";
+  function frNow() {
+    const d = new Date(), o = { timeZone: "Europe/Paris" };
+    return { date: d.toLocaleDateString("fr-FR", { ...o, weekday: "long", day: "numeric", month: "long", year: "numeric" }), heure: d.toLocaleTimeString("fr-FR", { ...o, hour: "2-digit", minute: "2-digit" }) };
+  }
+  async function runTool(name, args) {
+    let a = {}; try { a = JSON.parse(args || "{}"); } catch {}
+    if (name === "quelle_heure") return frNow();
+    if (name === "meteo") {
+      const g = await geo();
+      const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + g.lat + "&longitude=" + g.lon +
+        "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max" +
+        "&timezone=Europe%2FParis&forecast_days=3");
+      if (!r.ok) throw Error("service météo indisponible (" + r.status + ")");
+      const d = await r.json(), D = d.daily || {}, C = d.current || {};
+      const i = a.quand === "demain" ? 1 : a.quand === "apres_demain" ? 2 : 0;
+      const jour = { ville: g.name, jour: D.time && D.time[i], temps: WMO(D.weather_code && D.weather_code[i]), min_c: Math.round(D.temperature_2m_min[i]), max_c: Math.round(D.temperature_2m_max[i]), risque_pluie_pourcent: D.precipitation_probability_max ? D.precipitation_probability_max[i] : null, vent_max_kmh: Math.round(D.wind_speed_10m_max[i]) };
+      if (a.quand === "maintenant" || !a.quand) Object.assign(jour, { maintenant: { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: WMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) } });
+      return jour;
+    }
+    throw Error("outil inconnu : " + name);
+  }
+  function startTool(callId, name, args) {
+    if (!S || !callId || S.toolProm[callId]) return;
+    const t0 = now();
+    S.toolProm[callId] = runTool(name, args).then(
+      (res) => { const ms = Math.round(now() - t0); S.toolLog.push({ name, ok: true, ms }); S.tl.push({ who: "info", at: rel(now()), text: "outil " + name + " (" + ms + " ms) → " + JSON.stringify(res) }); return res; },
+      (e) => { const m = (e && e.message) || String(e); S.toolLog.push({ name, ok: false, ms: Math.round(now() - t0), err: m }); S.tl.push({ who: "info", at: rel(now()), text: "outil " + name + " ÉCHEC : " + m }); log("⚠️ outil " + name + " : " + m); return { erreur: m, consigne: "Dis simplement que tu n'arrives pas à avoir l'info pour l'instant." }; });
+  }
+  async function finishTools(calls) {
+    const sess = S;
+    calls.forEach((c) => startTool(c.call_id, c.name, c.arguments));
+    const outs = await Promise.all(calls.map((c) => sess.toolProm[c.call_id]));
+    if (S !== sess) return;
+    calls.forEach((c, k) => send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(outs[k]) } }));
+    reply();
+  }
+  const cityIn = document.getElementById("city");
+  if (cityIn) {
+    cityIn.value = city;
+    cityIn.onchange = async () => {
+      city = cityIn.value.trim() || CITY_DEF.name; cityIn.value = city;
+      try { localStorage.setItem(CITY_KEY, city); } catch {}
+      const m = document.getElementById("cityMsg"); m.textContent = "…";
+      try { const g = await geo(); m.textContent = "✅ " + g.name; } catch (e) { m.textContent = "❌ " + e.message; }
+    };
+  }
+
   // ---------- état ----------
   let S = null; // session en cours
   const fresh = () => ({
@@ -122,7 +191,7 @@
     ping: 0, tick: 0, endReason: "", speechStopAt: 0, leoSpeaking: false, leoStartAt: 0, firstAudio: null,
     lat: [], turnsChild: 0, turnsLeo: 0, leoWords: [], endsQ: 0, openers: {}, bargeTry: 0, bargeOk: 0, bargeFalse: 0, echoSuspect: 0,
     cancelled: 0, pendingBarge: null, lastLeo: "", usage: { tIn: 0, tCache: 0, tOut: 0, aIn: 0, aCache: 0, aOut: 0 }, sttSec: 0,
-    errors: [], closed: false, tl: [], users: {}, leos: {}, itemToResp: {}, curResp: null, lastUser: null, sttFail: 0, usageN: 0, respN: 0, incomplete: 0, blipsIgnored: 0, respActive: false, B: null,
+    errors: [], closed: false, toolLog: [], toolProm: {}, tl: [], users: {}, leos: {}, itemToResp: {}, curResp: null, lastUser: null, sttFail: 0, usageN: 0, respN: 0, incomplete: 0, blipsIgnored: 0, respActive: false, B: null,
     rec: null, recChunks: [], recMime: "", recOffset: 0, ac: null, anA: null, anB: null, lvlA: 0, lvlB: 0, blob: null
   });
   const REC = { on: false, audio: true };
@@ -413,8 +482,12 @@
         if (op) S.openers[op] = (S.openers[op] || 0) + 1;
         break;
       }
+      case "response.function_call_arguments.done":   // v8 : on lance l'outil tout de suite
+        startTool(ev.call_id, ev.name, ev.arguments);
+        break;
       case "response.done": {
         const r = ev.response || {};
+        const calls = (r.output || []).filter((o) => o && o.type === "function_call" && r.status === "completed");
         if (r.id) {
           const l = lTurn(r.id); l.status = r.status; if (r.status === "cancelled") l.cut = true;
           const why = r.status_details && (r.status_details.reason || (r.status_details.error && r.status_details.error.message));
@@ -428,7 +501,8 @@
           S.greetPending = false;
           if (r.status === "cancelled" && !S.greetRetried) { S.greetRetried = true; S.greetPending = true; S.greetId = null; send({ type: "response.create", response: { instructions: S.greeting } }); }
           else if (S.afterGreet) { S.afterGreet = false; S.replyAfter = false; send({ type: "response.create" }); }
-        } else if (S.replyAfter) { S.replyAfter = false; send({ type: "response.create" }); }
+        } else if (calls.length) { S.replyAfter = false; finishTools(calls); }   // v8 : réponse après le résultat de l'outil
+        else if (S.replyAfter) { S.replyAfter = false; send({ type: "response.create" }); }
         S.respN++;
         const u = r.usage;
         if (u) {
@@ -550,6 +624,7 @@
       ["Transcription des phrases (durée reçue d'OpenAI)", s.sttSec ? s.sttSec.toFixed(0) + " s (coût non compté ci-dessus)" : "non fournie"],
       ["Réponses avec consommation reçue", s.usageN + " / " + s.respN],
       ["Phrases non reconnues (échec ou vide)", s.sttFail + s.tl.filter((u) => u.who === "enfant" && u.stt === "vide").length],
+      ["Outils utilisés (heure / météo)", s.toolLog.length ? s.toolLog.map((x) => x.name + (x.ok ? " " + x.ms + " ms" : " ÉCHEC (" + x.err + ")")).join(", ") : "aucun"],
       ["Erreurs", s.errors.length ? s.errors.slice(-3).join(" | ") : "aucune"]
     ];
   }
@@ -587,7 +662,7 @@
   }
   function report() {
     const s = S || last;
-    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v6) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
+    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v8) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
     if (s) {
       L.push("Session : " + (s.startedAt ? s.startedAt.toLocaleTimeString("fr-FR") : "–") + " · fin : " + (s.endReason || "en cours"));
       rows(s).forEach(([k, v]) => L.push(k + " : " + v));
@@ -601,14 +676,14 @@
     CRIT.forEach(([k, l]) => L.push("- " + l + " : " + ($("n_" + k).value || "–")));
     L.push("Commentaire : " + ($("comment").value.trim() || "–"));
     L.push("", classicSummary());
-    if (s && s.tl.length && s.recorded) L.push("", "--- Conversation ---", transcript(s));
+    if (s && s.tl.length) L.push("", "--- Conversation (texte) ---", transcript(s));   // v7 : toujours incluse (texte seulement, jamais le son)
     return L.join("\n");
   }
   function saveReport() {
     try {
       const all = JSON.parse(localStorage.getItem(REPORTS_KEY) || "[]");
-      all.push({ d: new Date().toISOString(), txt: report().split("\n--- Conversation ---")[0] });
-      localStorage.setItem(REPORTS_KEY, JSON.stringify(all.slice(-10)));
+      all.push({ d: new Date().toISOString(), txt: report() });   // v7 : avec la conversation
+      localStorage.setItem(REPORTS_KEY, JSON.stringify(all.slice(-5)));
     } catch {}
     showOld();
   }
@@ -632,6 +707,7 @@
   }
   $("copy").onclick = () => { render(); copy($("report").value); };
   $("refresh").onclick = render;
+  $("wipeOld").onclick = () => { try { localStorage.removeItem(REPORTS_KEY); } catch {} showOld(); $("copied").textContent = "🗑️ Rapports gardés effacés de cet appareil."; };
 
   // ---------- transcription horodatée + export ----------
   const ts = (ms) => ms == null ? "  ?  " : String(Math.floor(ms / 6e4)).padStart(2, "0") + ":" + (ms % 6e4 / 1e3).toFixed(1).padStart(4, "0");
@@ -677,7 +753,7 @@
     const c = cost(s), stamp = (s.startedAt || new Date()).toISOString().slice(0, 16).replace(/[:T]/g, "-");
     const ext = /webm/.test(s.recMime) ? "webm" : "m4a";
     const data = {
-      type: "Léo Realtime — conversation de test", version_prototype: "v6", date: s.startedAt ? s.startedAt.toISOString() : null,
+      type: "Léo Realtime — conversation de test", version_prototype: "v8", date: s.startedAt ? s.startedAt.toISOString() : null,
       appareil: navigator.userAgent, modele: s.model, voix: s.voice, reactivite: s.eager, duree_max_s: s.maxSec,
       duree_s: Math.round(s.durSec || 0), fin: s.endReason,
       horloge: "Tous les temps sont en millisecondes depuis le début de la session (connexion audio établie).",
