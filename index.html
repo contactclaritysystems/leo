@@ -656,7 +656,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v85 (nouvelle voix + visages)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v86 (nouvelle voix + visages)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -5586,12 +5586,22 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     throw Error("outil inconnu : " + name);
   }
   function rtStartTool(id, name, args) {
-    const s = LRT.S; if (!s || !id || s.tools[id]) return;
+    const s = LRT.S; if (!s || !id || s.tools[id] || name === "se_taire") return;
     s.tools[id] = rtTool(name, args).catch((e) => ({ erreur: (e && e.message) || String(e), consigne: "Dis simplement que tu n'arrives pas à avoir l'info pour l'instant." }));
   }
   async function rtFinishTools(calls) {
     const s = LRT.S;
+    // v86 : « se_taire » = la phrase n'était pas pour Léo (on se parle entre nous) → il ne dit rien
+    const silent = calls.filter((c) => c.name === "se_taire");
+    silent.forEach((c) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: '{"ok":true}' } }));
+    calls = calls.filter((c) => c.name !== "se_taire");
+    if (!calls.length) {
+      LRT.face = "listening";
+      if (s.replyAfter) { s.replyAfter = false; rtReply(); }
+      return;
+    }
     calls.forEach((c) => rtStartTool(c.call_id, c.name, c.arguments));
+    s.replyAfter = false;
     const outs = await Promise.all(calls.map((c) => s.tools[c.call_id]));
     if (LRT.S !== s) return;
     calls.forEach((c, k) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(outs[k]) } }));
@@ -5684,7 +5694,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           s.greetPending = false;
           if (r.status === "cancelled" && !s.greetRetried) { s.greetRetried = true; s.greetPending = true; s.greetId = null; rtSend({ type: "response.create", response: { instructions: s.greeting } }); }
           else if (s.afterGreet) { s.afterGreet = false; s.replyAfter = false; rtSend({ type: "response.create" }); }
-        } else if (calls.length) { s.replyAfter = false; rtFinishTools(calls); LRT.face = "thinking"; }
+        } else if (calls.length) { LRT.face = "thinking"; rtFinishTools(calls); }
         else if (s.replyAfter) { s.replyAfter = false; rtSend({ type: "response.create" }); }
         else if (s.queuedGreet) { const g = s.queuedGreet; s.queuedGreet = null; rtSend({ type: "response.create", response: { instructions: g } }); }
         else if (!s.leoSpeaking && LRT.face === "thinking" && r.status !== "completed") LRT.face = "listening";
