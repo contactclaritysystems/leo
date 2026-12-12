@@ -529,7 +529,7 @@
   }
 
   // ---------- v5 : interruption confirmée (OpenAI ne coupe plus Léo tout seul) ----------
-  const BARGE_MS = 700;
+  const BARGE_MS = 1800;   // v9 : 700 ms coupait Léo sur des bruits sans mots (5 fausses coupures sur 6 au test v8). En dessous, on attend des VRAIS mots (≥ 3 mots, ou un mot d'arrêt).
   function reply() { if (S && !S.respActive) send({ type: "response.create" }); else if (S) S.replyAfter = true; }
   function confirmBarge(B, why) {
     if (!S || B.confirmed || S.B !== B) return;
@@ -552,7 +552,7 @@
     S.speechStopAt = 0;
     if (B.cancelledPending || (!S.leoSpeaking && !S.respActive)) reply();   // v6 : si Léo s'est arrêté entre-temps, il reprend
   }
-  const STOP_WORDS = new Set(["stop", "arrete", "arretes", "attends", "attend", "chut", "silence", "tais"]);
+  const STOP_WORDS = new Set(["stop", "arrete", "arretes", "attends", "attend", "chut", "silence", "tais", "leo", "pause"]);   // v9 : « Léo ! » seul coupe aussi
   const FORBIDDEN = [/\btu veux\b[^.!]*\?/i, /\bpr[eê]ts?\b[^.!]*\?/i, /comment [cç]a va/i, /\bet toi\b[^.!]*\?/i, /de quoi (tu veux|on) parle/i, /qu'est-ce (que tu veux|qu'on) fai/i];
 
   // ---------- enregistrement du son (dans la mémoire de la page seulement) ----------
@@ -662,7 +662,7 @@
   }
   function report() {
     const s = S || last;
-    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v8) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
+    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v9) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
     if (s) {
       L.push("Session : " + (s.startedAt ? s.startedAt.toLocaleTimeString("fr-FR") : "–") + " · fin : " + (s.endReason || "en cours"));
       rows(s).forEach(([k, v]) => L.push(k + " : " + v));
@@ -753,7 +753,7 @@
     const c = cost(s), stamp = (s.startedAt || new Date()).toISOString().slice(0, 16).replace(/[:T]/g, "-");
     const ext = /webm/.test(s.recMime) ? "webm" : "m4a";
     const data = {
-      type: "Léo Realtime — conversation de test", version_prototype: "v8", date: s.startedAt ? s.startedAt.toISOString() : null,
+      type: "Léo Realtime — conversation de test", version_prototype: "v9", date: s.startedAt ? s.startedAt.toISOString() : null,
       appareil: navigator.userAgent, modele: s.model, voix: s.voice, reactivite: s.eager, duree_max_s: s.maxSec,
       duree_s: Math.round(s.durSec || 0), fin: s.endReason,
       horloge: "Tous les temps sont en millisecondes depuis le début de la session (connexion audio établie).",
