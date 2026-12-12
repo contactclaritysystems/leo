@@ -656,7 +656,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v84 (nouvelle voix + visages)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v85 (nouvelle voix + visages)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -5494,7 +5494,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const p = currentProfile();
       rob("robotName").textContent = p ? p.name : "Qui es-tu ?";
       showModeChip();
-      robotStatus(p ? CAN_RECORD ? "Appuie sur 🎤 pour me parler !" : micHelp() : "");
+      robotStatus(p ? CAN_RECORD ? (rtOn() ? "Touche mon visage pour me parler !" : "Appuie sur 🎤 pour me parler !") : micHelp() : "");
       if (!CAN_RECORD) showKeyboardFallback();
       if (hfWanted() && !HF.on) hfAutoStart();
       warmFunctions();
@@ -6002,6 +6002,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     R.questionUntil = Date.now() + 8e3;
     rob("robotHeard").textContent = "";
     closePanel();
+    if (rtOn()) {   // v85 : nouvelle voix → Léo se réveille tout de suite et c'est lui qui dit bonjour
+      if (LRT.active) rtPersona(p); else rtWake();
+      return;
+    }
     const hint = projectHint(p);
     const hello = "Salut " + p.name + " !" + (hint || " Qu’est-ce qu’on fait aujourd’hui ?");
     const sub = rob("robotSub");
