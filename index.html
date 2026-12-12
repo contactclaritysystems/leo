@@ -648,10 +648,15 @@
   </form>
 </dialog>
 
+<dialog id="faceDlg" style="max-width:520px;width:92vw;border:0;border-radius:18px;padding:16px">
+  <div id="faceVid"></div>
+  <p id="faceMsg" style="font-size:18px;text-align:center;margin:12px 0"></p>
+  <button type="button" id="faceClose" class="small-btn">Fermer</button>
+</dialog>
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v77</span><span class="note" style="font-weight:400"> + diagnostic v80</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v83 (nouvelle voix + visages)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -757,6 +762,25 @@
       </section>
 
       <section data-pane="voix">
+        <div class="card">
+          <h3>🆕 Nouvelle voix de Léo (temps réel)</h3>
+          <label class="row"><input type="checkbox" id="rtOnChk"> En mode robot, Léo parle avec la nouvelle voix : il répond tout de suite et on peut lui couper la parole en parlant</label>
+          <p class="note">Touche le visage pour réveiller Léo, touche-le encore pour l’endormir. Pas besoin de dire « Léo ! » : il écoute tant qu’il est réveillé. Il connaît la date, l’heure et la météo. Décoche pour revenir à l’ancienne voix.</p>
+          <label>Voix de Léo <select id="rtVoice">
+            <option value="cedar">Cedar : garçon, très naturelle (recommandée)</option>
+            <option value="ash">Ash : garçon, un peu plus grave</option>
+            <option value="verse">Verse : garçon, plus expressive</option>
+            <option value="echo">Echo : garçon, calme</option>
+          </select></label>
+          <label>Ville pour la météo <input type="text" id="rtCity" autocomplete="off"></label>
+        </div>
+        <div class="card">
+          <h3>👀 Léo reconnaît les visages</h3>
+          <label class="row"><input type="checkbox" id="faceOnChk"> Au réveil, Léo regarde qui est devant lui et choisit le bon profil tout seul</label>
+          <p class="note">Tout reste sur cet iPad : aucune photo n’est gardée ni envoyée, seulement une « empreinte » du visage. Si Léo se trompe, choisis le profil à la main comme avant.</p>
+          <div id="faceList"></div>
+          <button type="button" id="faceWipe" class="small-btn grey">🗑️ Effacer tous les visages</button> <span id="faceWipeMsg" class="note"></span>
+        </div>
         <div class="card">
           <h3>🎙️ Micro et mains libres</h3>
           <label class="row"><input type="checkbox" id="hfAlways"> Léo écoute en permanence : on dit « Léo ! » puis on parle, sans toucher l’écran</label>
@@ -4879,6 +4903,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   function robotState() {
     const now = Date.now();
+    if (LRT && LRT.active) return LRT.face;   // v81 : nouvelle voix
     if (R.recording || document.activeElement === rob("robotInput")) return "listening";
     if (speakingNow()) {
       R.awaitingVoice = 0;
@@ -4918,6 +4943,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       }
       R.look.next = now + 900 + Math.random() * 2200;
     }
+    if (LRT && LRT.gaze && now - LRT.gaze.t < 2500 && st !== "thinking") { R.look.tx = LRT.gaze.x * 22; R.look.ty = LRT.gaze.y * 14; }   // v83 : Léo regarde l'enfant
     R.look.x += (R.look.tx - R.look.x) * 0.12;
     R.look.y += (R.look.ty - R.look.y) * 0.12;
     if (now > R.nextBlink && st !== "sleep") {
@@ -4949,7 +4975,12 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     rob("browR").setAttribute("transform", BROW ? BROW[1] : st === "question" ? "translate(0 -12) rotate(10 274 60)" : st === "thinking" ? "translate(0 -6)" : `translate(0 ${lift})`);
     let target = 0;
     if (st === "speaking") {
-      if (voPlaying()) {
+      const rs = LRT && LRT.active && LRT.S;   // v81 : la bouche suit la nouvelle voix
+      if (rs && rs.an && (rs.sawSound || (rs.sawSound = level(rs.an) > 0.02))) {
+        const l = level(rs.an);
+        target = l < 0.02 ? 0 : Math.min(1, Math.sqrt(l) * 1.9);
+        if (Math.abs(target - R.syl.val) > 0.25) { R.syl.wide = Math.random(); R.syl.val = target; }
+      } else if (voPlaying()) {
         const l = level(VO.analyser);
         target = l < 0.02 ? 0 : Math.min(1, Math.sqrt(l) * 1.9);
         if (Math.abs(target - R.syl.val) > 0.25) {
@@ -5417,6 +5448,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       openWho();
       return;
     }
+    if (rtOn() && !R.recording) {   // v81 : nouvelle voix temps réel
+      closePanel();
+      if (LRT.active) rtStop("visage touché"); else rtWake();
+      return;
+    }
     if (R.recording) {
       stopListening(false);
       return;
@@ -5468,6 +5504,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       }
       requestAnimationFrame(robotFrame);
     } else {
+      if (LRT && LRT.active) rtStop("mode robot fermé");   // v81
       if (R.recording) stopListening(true);
       if (HF.on) {
         HF.on = false;
@@ -5483,6 +5520,419 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       showTop([...chat.querySelectorAll(".msg.leo")].pop());
     }
   }
+
+  /* ================= v81 : NOUVELLE VOIX « Léo Realtime » dans le mode robot =================
+     Touche le visage : Léo se réveille et écoute en continu (OpenAI Realtime, via la fonction Supabase leo-realtime-token).
+     Retouche le visage : il s'endort. Aucune clé ici : la fonction Supabase garde les clés. Aucun son n'est conservé. */
+  var LRT = { active: false, face: "listening", S: null };
+  const RT_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-realtime-token";
+  const RT_BARGE_MS = 1800;
+  const RT_STOP = new Set(["stop", "arrete", "arretes", "attends", "attend", "chut", "silence", "tais", "leo", "pause"]);
+  const RT_VOICES = ["cedar", "ash", "verse", "echo"];
+  function rtVoice() { try { const v = localStorage.getItem("leo_rt_voice"); return RT_VOICES.includes(v) ? v : "cedar"; } catch { return "cedar"; } }
+  function rtOn() { try { return localStorage.getItem("leo_rt_on_v81") !== "0"; } catch { return true; } }
+  async function rtCall(body, keepalive) {
+    const r = await fetch(RT_FN, {
+      method: "POST", keepalive: !!keepalive,
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY },
+      body: JSON.stringify(Object.assign({ email: settings.email, pass: settings.emailPass }, body))
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw Error(d.error || "erreur " + r.status);
+    return d;
+  }
+  const rtWords = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  function rtOverlap(a, b) { if (!a.length) return 0; const B = new Set(b); return a.filter((x) => B.has(x)).length / a.length; }
+  function rtSend(o) { const s = LRT.S; try { if (s && s.dc && s.dc.readyState === "open") s.dc.send(JSON.stringify(o)); } catch {} }
+  function rtReply() { const s = LRT.S; if (!s) return; if (!s.respActive) rtSend({ type: "response.create" }); else s.replyAfter = true; }
+
+  // ---- outils : heure + météo (service gratuit Open-Meteo, sans clé) ----
+  const RT_CITY_DEF = { name: "Châteauneuf-les-Martigues", lat: 43.3836, lon: 5.1647 };
+  function rtCity() { try { return localStorage.getItem("leo_rt_city") || RT_CITY_DEF.name; } catch { return RT_CITY_DEF.name; } }
+  async function rtGeo() {
+    const n = rtCity().trim() || RT_CITY_DEF.name;
+    if (n.toLowerCase() === RT_CITY_DEF.name.toLowerCase()) return RT_CITY_DEF;
+    try { const g = JSON.parse(localStorage.getItem("leo_rt_geo") || "null"); if (g && g.q === n) return g; } catch {}
+    const d = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name=" + encodeURIComponent(n))).json();
+    const x = d && d.results && d.results[0];
+    if (!x) throw Error("ville « " + n + " » introuvable");
+    const g = { q: n, name: x.name, lat: x.latitude, lon: x.longitude };
+    try { localStorage.setItem("leo_rt_geo", JSON.stringify(g)); } catch {}
+    return g;
+  }
+  const rtWMO = (c) => c === 0 ? "grand soleil" : c === 1 ? "plutôt ensoleillé" : c === 2 ? "quelques nuages" : c === 3 ? "ciel couvert, gris" : c === 45 || c === 48 ? "brouillard"
+    : c >= 51 && c <= 57 ? "petite bruine" : c >= 61 && c <= 67 ? (c >= 65 ? "forte pluie" : "pluie") : c >= 71 && c <= 77 ? "neige" : c >= 80 && c <= 82 ? "averses de pluie"
+    : c >= 85 && c <= 86 ? "averses de neige" : c >= 95 ? "orage" : "temps variable";
+  async function rtTool(name, args) {
+    let a = {}; try { a = JSON.parse(args || "{}"); } catch {}
+    if (name === "quelle_heure") {
+      const d = new Date(), o = { timeZone: "Europe/Paris" };
+      return { date: d.toLocaleDateString("fr-FR", { ...o, weekday: "long", day: "numeric", month: "long", year: "numeric" }), heure: d.toLocaleTimeString("fr-FR", { ...o, hour: "2-digit", minute: "2-digit" }) };
+    }
+    if (name === "meteo") {
+      const g = await rtGeo();
+      const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + g.lat + "&longitude=" + g.lon +
+        "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=Europe%2FParis&forecast_days=3");
+      if (!r.ok) throw Error("service météo indisponible (" + r.status + ")");
+      const d = await r.json(), D = d.daily || {}, C = d.current || {};
+      const i = a.quand === "demain" ? 1 : a.quand === "apres_demain" ? 2 : 0;
+      const j = { ville: g.name, jour: D.time && D.time[i], temps: rtWMO(D.weather_code && D.weather_code[i]), min_c: Math.round(D.temperature_2m_min[i]), max_c: Math.round(D.temperature_2m_max[i]), risque_pluie_pourcent: D.precipitation_probability_max ? D.precipitation_probability_max[i] : null, vent_max_kmh: Math.round(D.wind_speed_10m_max[i]) };
+      if (a.quand === "maintenant" || !a.quand) j.maintenant = { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: rtWMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) };
+      return j;
+    }
+    throw Error("outil inconnu : " + name);
+  }
+  function rtStartTool(id, name, args) {
+    const s = LRT.S; if (!s || !id || s.tools[id]) return;
+    s.tools[id] = rtTool(name, args).catch((e) => ({ erreur: (e && e.message) || String(e), consigne: "Dis simplement que tu n'arrives pas à avoir l'info pour l'instant." }));
+  }
+  async function rtFinishTools(calls) {
+    const s = LRT.S;
+    calls.forEach((c) => rtStartTool(c.call_id, c.name, c.arguments));
+    const outs = await Promise.all(calls.map((c) => s.tools[c.call_id]));
+    if (LRT.S !== s) return;
+    calls.forEach((c, k) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(outs[k]) } }));
+    rtReply();
+  }
+
+  // ---- interruptions : il faut de vrais mots pour couper Léo ----
+  function rtConfirm(B) {
+    const s = LRT.S; if (!s || B.confirmed || s.B !== B) return;
+    B.confirmed = true; clearTimeout(B.timer); clearTimeout(B.fallback);
+    if (s.respActive) rtSend({ type: "response.cancel" });
+    if (s.leoSpeaking) {
+      rtSend({ type: "output_audio_buffer.clear" });
+      if (s.itemId && s.aStart) rtSend({ type: "conversation.item.truncate", item_id: s.itemId, content_index: 0, audio_end_ms: Math.max(0, Math.round(performance.now() - s.aStart)) });
+    }
+  }
+  function rtIgnore(B) {
+    const s = LRT.S; if (!s || B.confirmed || s.B !== B || B.ignored) return;
+    B.ignored = true; clearTimeout(B.timer); clearTimeout(B.fallback);
+    s.blips.add(B.id); rtSend({ type: "conversation.item.delete", item_id: B.id });
+    if (B.cancelledPending || (!s.leoSpeaking && !s.respActive)) rtReply();
+  }
+  function rtEvent(ev) {
+    const s = LRT.S; if (!s) return;
+    switch (ev.type) {
+      case "input_audio_buffer.speech_started": {
+        clearTimeout(s.replyTimer); s.replyTimer = null; R.lastActivity = Date.now();
+        if (s.greetPending) { s.B = null; break; }
+        const B = s.B = { id: ev.item_id, duringLeo: s.leoSpeaking, confirmed: false, waiting: false, cancelledPending: false };
+        if (s.respActive && !s.leoSpeaking) { rtSend({ type: "response.cancel" }); B.cancelledPending = true; }
+        if (B.duringLeo) B.timer = setTimeout(() => rtConfirm(B), RT_BARGE_MS);
+        else LRT.face = "listening";
+        break;
+      }
+      case "input_audio_buffer.speech_stopped": {
+        const B = s.B;
+        if (s.greetPending) { s.afterGreet = true; break; }
+        if (B && B.id === ev.item_id && B.duringLeo && !B.confirmed) { clearTimeout(B.timer); B.waiting = true; B.fallback = setTimeout(() => rtIgnore(B), 1500); }
+        else { clearTimeout(s.replyTimer); s.replyTimer = setTimeout(() => { if (LRT.S === s) { s.replyTimer = null; rtReply(); } }, 250); LRT.face = "thinking"; }
+        break;
+      }
+      case "input_audio_buffer.committed":
+        if (ev.item_id && s.blips.has(ev.item_id)) rtSend({ type: "conversation.item.delete", item_id: ev.item_id });
+        break;
+      case "conversation.item.input_audio_transcription.completed": {
+        const tx = String(ev.transcript || "").trim(), B = s.B;
+        if (B && B.id === ev.item_id && B.waiting) {
+          clearTimeout(B.fallback);
+          const w = rtWords(tx);
+          if (!w.length) rtIgnore(B);
+          else if (w.some((x) => RT_STOP.has(x))) { rtConfirm(B); rtReply(); }
+          else if (w.length >= 3 && rtOverlap(w, rtWords(s.lastLeo)) >= 0.8) rtIgnore(B);
+          else if (w.length <= 2) rtIgnore(B);
+          else { rtConfirm(B); rtReply(); }
+        }
+        if (tx && !s.blips.has(ev.item_id)) rob("robotHeard").textContent = "« " + tx + " »";
+        break;
+      }
+      case "response.created":
+        s.respActive = true; s.curResp = ev.response && ev.response.id;
+        if (s.greetPending && !s.greetId) s.greetId = s.curResp;
+        s.text = "";
+        break;
+      case "response.output_item.added":
+        if (ev.item && ev.item.type === "message") s.itemId = ev.item.id;
+        break;
+      case "output_audio_buffer.started":
+        s.leoSpeaking = true; s.aStart = performance.now(); LRT.face = "speaking"; R.lastActivity = Date.now();
+        break;
+      case "output_audio_buffer.stopped":
+      case "output_audio_buffer.cleared":
+        s.leoSpeaking = false; if (LRT.face === "speaking") LRT.face = "listening"; R.lastActivity = Date.now();
+        break;
+      case "response.output_audio_transcript.delta":
+        if (ev.delta) { s.text += ev.delta; rob("robotSub").textContent = s.text; }
+        break;
+      case "response.output_audio_transcript.done": {
+        const tx = String(ev.transcript || "").trim();
+        if (tx) { s.lastLeo = tx; rob("robotSub").textContent = tx; }
+        break;
+      }
+      case "response.function_call_arguments.done":
+        rtStartTool(ev.call_id, ev.name, ev.arguments);
+        break;
+      case "response.done": {
+        const r = ev.response || {};
+        const calls = (r.output || []).filter((o) => o && o.type === "function_call" && r.status === "completed");
+        s.respActive = false;
+        if (s.greetPending && r.id === s.greetId) {
+          s.greetPending = false;
+          if (r.status === "cancelled" && !s.greetRetried) { s.greetRetried = true; s.greetPending = true; s.greetId = null; rtSend({ type: "response.create", response: { instructions: s.greeting } }); }
+          else if (s.afterGreet) { s.afterGreet = false; s.replyAfter = false; rtSend({ type: "response.create" }); }
+        } else if (calls.length) { s.replyAfter = false; rtFinishTools(calls); LRT.face = "thinking"; }
+        else if (s.replyAfter) { s.replyAfter = false; rtSend({ type: "response.create" }); }
+        else if (s.queuedGreet) { const g = s.queuedGreet; s.queuedGreet = null; rtSend({ type: "response.create", response: { instructions: g } }); }
+        else if (!s.leoSpeaking && LRT.face === "thinking" && r.status !== "completed") LRT.face = "listening";
+        break;
+      }
+    }
+  }
+  function rtGreet() {
+    const s = LRT.S; if (!s || !s.dcOpen || !s.greeting || s.greeted) return;
+    s.greeted = true; s.greetPending = true;
+    rtSend({ type: "response.create", response: { instructions: s.greeting } });
+  }
+  async function rtStart(p) {
+    if (LRT.active) return;
+    if (!settings.email || !settings.emailPass) { robotStatus("Confirme d'abord ton adresse mail dans l'Espace parent."); return; }
+    if (HF.on) { HF.on = false; hfReset(); if (!MT.open) micStop(); }
+    if (speakingNow()) stopSpeaking();
+    const s = LRT.S = { pc: null, dc: null, mic: null, audio: null, ac: null, an: null, sawSound: false, B: null, blips: new Set(), tools: {}, respActive: false, leoSpeaking: false, text: "", lastLeo: "" };
+    LRT.active = true; LRT.face = "thinking";
+    rob("robotMic").classList.add("on");
+    rob("robotSub").replaceChildren(); rob("robotHeard").textContent = "";
+    robotStatus("Je me réveille…");
+    try {
+      if (!LRT.ac) rtPrime();
+      s.ac = LRT.ac;
+      s.audio = document.createElement("audio"); s.audio.autoplay = true; s.audio.setAttribute("playsinline", ""); document.body.append(s.audio);
+      s.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      if (LRT.S !== s) return;
+      const pc = s.pc = new RTCPeerConnection();
+      pc.ontrack = (e) => {
+        s.audio.srcObject = e.streams[0]; s.audio.play().catch(() => {});
+        try { if (s.ac) { const src = s.ac.createMediaStreamSource(e.streams[0]); s.an = s.ac.createAnalyser(); s.an.fftSize = 512; src.connect(s.an); } } catch { s.an = null; }
+      };
+      pc.onconnectionstatechange = () => { if (LRT.S === s && (pc.connectionState === "failed" || pc.connectionState === "closed")) rtStop("connexion perdue"); };
+      s.mic.getTracks().forEach((t) => pc.addTrack(t, s.mic));
+      const dc = s.dc = pc.createDataChannel("oai-events");
+      dc.onmessage = (e) => { try { rtEvent(JSON.parse(e.data)); } catch {} };
+      dc.onopen = () => { s.dcOpen = true; rtGreet(); };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      const age = Number(p.age) || 9;
+      const d = await rtCall({ action: "start", sdp: offer.sdp, voice: rtVoice(), eagerness: "auto", maxSec: 900, profileKind: age >= 16 ? "adult" : "child", profileName: p.name, profileAge: age });
+      if (LRT.S !== s) { rtCall({ action: "stop", sid: d.sid, reason: "annulé" }, true).catch(() => {}); return; }
+      s.sid = d.sid; s.greeting = d.greeting;
+      await pc.setRemoteDescription({ type: "answer", sdp: d.sdp });
+      rtGreet();
+      robotStatus("");
+      s.ping = setInterval(async () => {
+        try { const r = await rtCall({ action: "ping", sid: s.sid }); if (r.stop && LRT.S === s) rtStop(r.reason === "durée maximale" ? "pause" : r.reason); } catch {}
+      }, 15e3);
+      s.limit = setTimeout(() => { if (LRT.S === s) rtStop("pause"); }, ((d.maxSec || 300) + 5) * 1e3);
+    } catch (e) {
+      const m = e && e.name === "NotAllowedError" ? micHelp() : (e && e.message) || String(e);
+      rtStop("erreur"); robotStatus("😕 " + m);
+    }
+  }
+  function rtPrime() {   // v83 : son débloqué tout de suite (geste de l'enfant), avant la caméra
+    try { if (!LRT.ac || LRT.ac.state === "closed") { const AC = window.AudioContext || window.webkitAudioContext; LRT.ac = new AC(); } if (LRT.ac.resume) LRT.ac.resume(); } catch { LRT.ac = null; }
+  }
+  async function rtWake() {
+    if (LRT.waking) return;
+    LRT.waking = true; rtPrime();
+    try {
+      await faceFirst();
+      const p = currentProfile();
+      if (!p) { camClose(); openWho(); return; }
+      await rtStart(p);
+      if (LRT.active) faceWatch(); else camClose();
+    } finally { LRT.waking = false; }
+  }
+  function rtStop(reason) {
+    const s = LRT.S; if (!s) return;
+    LRT.S = null; LRT.active = false; LRT.face = "listening";
+    clearInterval(s.ping); clearTimeout(s.limit); clearTimeout(s.replyTimer);
+    try { s.dc && s.dc.close(); } catch {}
+    try { s.pc && s.pc.close(); } catch {}
+    try { s.mic && s.mic.getTracks().forEach((t) => t.stop()); } catch {}
+    try { s.audio && s.audio.remove(); } catch {}
+    camClose();   // v83 : la caméra s'éteint avec Léo
+    if (s.sid) rtCall({ action: "stop", sid: s.sid, reason: String(reason || "arrêt").slice(0, 40) }, true).catch(() => {});
+    rob("robotMic").classList.remove("on");
+    R.lastActivity = Date.now();
+    robotStatus(reason === "pause" ? "Je fais une petite pause. Touche mon visage pour me réveiller !" : "Touche mon visage pour me parler !");
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden && LRT.active) rtStop("page cachée"); });
+  window.addEventListener("pagehide", () => { if (LRT.active) rtStop("page fermée"); });
+  (() => {   // réglages dans l'Espace parent (onglet Voix)
+    const c = document.getElementById("rtOnChk"), v = document.getElementById("rtCity"), vo = document.getElementById("rtVoice");
+    if (vo) { vo.value = rtVoice(); vo.onchange = () => { try { localStorage.setItem("leo_rt_voice", vo.value); } catch {} }; }   // prise en compte au prochain réveil
+    if (c) { c.checked = rtOn(); c.onchange = () => { try { localStorage.setItem("leo_rt_on_v81", c.checked ? "1" : "0"); } catch {} if (!c.checked && LRT.active) rtStop("voix désactivée"); }; }
+    if (v) { v.value = rtCity(); v.onchange = () => { try { localStorage.setItem("leo_rt_city", v.value.trim() || RT_CITY_DEF.name); } catch {} v.value = rtCity(); }; }
+  })();
+  /* ================= fin v81 ================= */
+
+  /* ================= v83 : Léo reconnaît les visages — 100 % sur l'iPad =================
+     Module face-api (chargé seulement quand on s'en sert). Aucune image n'est gardée ni envoyée :
+     seule une « empreinte » de 128 nombres par visage est rangée sur cet iPad (localStorage). */
+  const FA_CDN = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/";
+  const FACES_KEY = "leo_faces_v83";
+  const FACE = { ready: null, video: null, stream: null, timer: 0, busy: false, cand: null, streak: 0 };
+  const fSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function facesAll() { const f = readJSON(FACES_KEY, {}); return f && typeof f === "object" && !Array.isArray(f) ? f : {}; }
+  function faceOn() { try { return localStorage.getItem("leo_face_on_v83") !== "0"; } catch { return true; } }
+  function faceLoad() {
+    if (FACE.ready) return FACE.ready;
+    FACE.ready = new Promise((ok, ko) => {
+      if (window.faceapi) return ok();
+      const sc = document.createElement("script");
+      sc.src = FA_CDN + "dist/face-api.js"; sc.onload = () => ok(); sc.onerror = () => ko(Error("module de reconnaissance introuvable (internet ?)"));
+      document.head.append(sc);
+    }).then(async () => {
+      const M = FA_CDN + "model/";
+      await faceapi.nets.tinyFaceDetector.loadFromUri(M);
+      await faceapi.nets.faceLandmark68TinyNet.loadFromUri(M);
+      await faceapi.nets.faceRecognitionNet.loadFromUri(M);
+    });
+    FACE.ready.catch(() => { FACE.ready = null; });
+    return FACE.ready;
+  }
+  async function camOpen() {
+    if (FACE.stream && FACE.stream.active) return FACE.video;
+    FACE.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    const v = FACE.video || (FACE.video = document.createElement("video"));
+    v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+    v.srcObject = FACE.stream;
+    await v.play().catch(() => {});
+    if (v.readyState < 2) await new Promise((r) => { v.onloadeddata = r; setTimeout(r, 2000); });
+    return v;
+  }
+  function camClose() {
+    clearInterval(FACE.timer); FACE.timer = 0; FACE.cand = null; FACE.streak = 0; LRT.gaze = null;
+    try { if (FACE.stream) FACE.stream.getTracks().forEach((t) => t.stop()); } catch {}
+    FACE.stream = null;
+  }
+  async function faceRead(v) {   // le plus grand visage devant la caméra
+    const all = await faceapi.detectAllFaces(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks(true).withFaceDescriptors();
+    if (!all.length) return null;
+    all.sort((a, b) => b.detection.box.area - a.detection.box.area);
+    return all[0];
+  }
+  function faceMatch(desc) {   // prudent : il faut être proche ET nettement plus proche que les autres
+    const F = facesAll(), d = [];
+    for (const id in F) {
+      if (!profiles.some((p) => p.id === id) || !Array.isArray(F[id])) continue;
+      let m = 9; for (const x of F[id]) m = Math.min(m, faceapi.euclideanDistance(desc, x));
+      d.push([m, id]);
+    }
+    d.sort((a, b) => a[0] - b[0]);
+    if (!d.length || d[0][0] >= 0.5) return null;
+    if (d[1] && d[1][0] - d[0][0] < 0.05) return null;
+    return d[0][1];
+  }
+  function faceGaze(r, v) {
+    const b = r.detection.box, w = v.videoWidth || 640, h = v.videoHeight || 480;
+    LRT.gaze = { x: Math.max(-1, Math.min(1, (0.5 - (b.x + b.width / 2) / w) * 2)), y: Math.max(-1, Math.min(1, ((b.y + b.height / 2) / h - 0.5) * 2)), t: Date.now() };
+  }
+  function whoSwitch(id) {
+    if (id === activeId) return;
+    chooseProfile(id);
+    const p = currentProfile(); if (!p) return;
+    rob("robotName").textContent = p.name;
+    showModeChip();
+  }
+  async function faceFirst() {   // au réveil : qui est devant Léo ?
+    if (!faceOn() || !Object.keys(facesAll()).length) return;
+    try {
+      robotStatus("Je regarde qui est là…");
+      await faceLoad();
+      const v = await camOpen();
+      for (let i = 0; i < 5; i++) {
+        const r = await faceRead(v);
+        if (r) { faceGaze(r, v); const id = faceMatch(r.descriptor); if (id) { whoSwitch(id); return; } }
+        await fSleep(200);
+      }
+    } catch (e) { camClose(); }
+  }
+  function faceWatch() {   // pendant la conversation : une vérification toutes les 1,5 s
+    if (!FACE.stream || FACE.timer) return;
+    FACE.timer = setInterval(async () => {
+      if (FACE.busy || !LRT.active || !FACE.video) return;
+      FACE.busy = true;
+      try {
+        const r = await faceRead(FACE.video);
+        if (!r) { LRT.gaze = null; FACE.streak = 0; return; }
+        faceGaze(r, FACE.video);
+        const id = faceMatch(r.descriptor);
+        if (!id || id === activeId) { FACE.streak = 0; return; }
+        FACE.streak = FACE.cand === id ? FACE.streak + 1 : 1; FACE.cand = id;
+        if (FACE.streak >= 2) { FACE.streak = 0; whoSwitch(id); rtPersona(currentProfile()); }
+      } catch {} finally { FACE.busy = false; }
+    }, 1500);
+  }
+  async function rtPersona(p) {   // quelqu'un d'autre a pris la place : Léo s'adapte et le salue
+    const s = LRT.S; if (!s || !s.sid || !p) return;
+    try {
+      const age = Number(p.age) || 9;
+      const d = await rtCall({ action: "persona", sid: s.sid, profileKind: age >= 16 ? "adult" : "child", profileName: p.name, profileAge: age });
+      if (LRT.S !== s) return;
+      rtSend({ type: "session.update", session: { type: "realtime", instructions: d.instructions } });
+      if (!s.respActive && !s.leoSpeaking) rtSend({ type: "response.create", response: { instructions: d.greeting } });
+      else s.queuedGreet = d.greeting;
+    } catch {}
+  }
+
+  // ---- apprendre un visage (Espace parent) ----
+  async function faceLearn(p) {
+    const dlg = $("faceDlg"), msg = $("faceMsg"), vbox = $("faceVid");
+    dlg.showModal(); msg.textContent = "Préparation de la caméra…";
+    const got = [];
+    try {
+      await faceLoad();
+      const v = await camOpen();
+      vbox.replaceChildren(v); v.style.cssText = "width:100%;border-radius:14px;transform:scaleX(-1)";
+      const end = Date.now() + 25e3;
+      while (got.length < 6 && Date.now() < end && dlg.open) {
+        const all = await faceapi.detectAllFaces(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.6 })).withFaceLandmarks(true).withFaceDescriptors();
+        if (all.length === 1) { got.push(Array.from(all[0].descriptor, (x) => Math.round(x * 1e4) / 1e4)); msg.textContent = "📸 " + got.length + " / 6 — bouge un peu la tête, " + p.name + " !"; await fSleep(450); }
+        else msg.textContent = all.length > 1 ? "Une seule personne devant la caméra, s'il te plaît." : p.name + ", regarde l'écran, bien en face, dans la lumière.";
+        await fSleep(120);
+      }
+      if (got.length >= 4) {
+        const F = facesAll(); F[p.id] = got; saveJSON(FACES_KEY, F);
+        msg.textContent = "✅ C'est bon, je reconnaîtrai " + p.name + " !";
+      } else if (dlg.open) msg.textContent = "😕 Je n'ai pas bien vu le visage. Réessaie avec plus de lumière.";
+    } catch (e) { msg.textContent = "😕 " + ((e && e.name === "NotAllowedError") ? "Caméra refusée : dans Safari, bouton « aA » › Réglages du site web › Caméra › Autoriser." : (e && e.message) || String(e)); }
+    if (!LRT.active) camClose();
+    faceList();
+  }
+  function faceList() {
+    const box = $("faceList"); if (!box) return;
+    const F = facesAll(); box.replaceChildren();
+    for (const p of profiles) {
+      const b = el("button", "small-btn grey", (F[p.id] ? "✅ " : "📸 ") + (F[p.id] ? "Réapprendre le visage de " : "Apprendre le visage de ") + p.name);
+      b.type = "button"; b.style.cssText = "display:block;margin:6px 0";
+      b.addEventListener("click", () => faceLearn(p));
+      box.append(b);
+    }
+    if (!profiles.length) box.append(el("p", "note", "Crée d'abord un profil."));
+  }
+  (() => {
+    const c = $("faceOnChk"); if (c) { c.checked = faceOn(); c.onchange = () => { try { localStorage.setItem("leo_face_on_v83", c.checked ? "1" : "0"); } catch {} if (!c.checked) camClose(); }; }
+    const w = $("faceWipe"); if (w) w.addEventListener("click", () => { try { localStorage.removeItem(FACES_KEY); } catch {} camClose(); faceList(); $("faceWipeMsg").textContent = "🗑️ Tous les visages sont effacés de cet iPad."; });
+    const fc = $("faceClose"); if (fc) fc.addEventListener("click", () => { $("faceDlg").close(); });
+    const dl = $("faceDlg"); if (dl) dl.addEventListener("close", () => { if (!LRT.active) camClose(); });
+    const sd = $("settingsDialog"); if (sd) new MutationObserver(() => { if (sd.open) faceList(); }).observe(sd, { attributes: true, attributeFilter: ["open"] });
+  })();
+  /* ================= fin v83 ================= */
+
+
+
   rob("robotFaceBox").addEventListener("click", robotTap);
   rob("robotMic").addEventListener("click", robotTap);
   function showKeyboardFallback() {
@@ -6046,6 +6496,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     onTest: null
   };
   function hfWanted() {
+    if (rtOn()) return false;   // v81 : la nouvelle voix écoute déjà en continu
     return readJSON(HF_KEY, 1) === 1;
   }
   function hfThreshold() {
@@ -6734,6 +7185,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     });
   }
   function hfActivate(auto) {
+    if (rtOn()) return;   // v81
     unlockSpeech();
     rob("hfTap").classList.remove("show");
     robotStatus("J’ouvre mon oreille…");
