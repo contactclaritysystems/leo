@@ -641,7 +641,7 @@
   <form id="profileForm">
     <h2>Créer un profil</h2>
     <label>Prénom <input id="childName" maxlength="35" autocomplete="off" required></label>
-    <label>Âge <input id="childAge" type="number" min="3" max="18" required></label>
+    <label>Âge <input id="childAge" type="number" min="3" max="99" required></label>
     <label>Classe <select id="childClass" required><option value="">Choisir...</option></select></label>
     <p class="note">Les profils, la mémoire de Léo et les conversations restent sur cet appareil.</p>
     <div class="dialog-actions"><button type="button" id="cancelProfile" class="small-btn grey">Annuler</button><button class="small-btn" type="submit">Créer</button></div>
@@ -656,7 +656,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v83 (nouvelle voix + visages)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v84 (nouvelle voix + visages)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -674,7 +674,7 @@
         <div class="card">
           <h3 id="profileTitle">👤 Profil</h3>
           <div class="two">
-            <label>Âge <input id="editAge" type="number" min="3" max="18"></label>
+            <label>Âge <input id="editAge" type="number" min="3" max="99"></label>
             <label>Classe <select id="editClass"></select></label>
           </div>
           <p class="note">Pense à changer la classe à chaque rentrée.</p>
@@ -990,7 +990,7 @@
   const MAX_HISTORY = 12;
   const MAX_MEMORY_ITEMS = 15;
   const MAX_PHOTOS = 3;
-  const CLASSES = ["Petite section", "Moyenne section", "Grande section", "CP", "CE1", "CE2", "CM1", "CM2", "6e", "5e", "4e", "3e", "Seconde", "Première", "Terminale"];
+  const CLASSES = ["Petite section", "Moyenne section", "Grande section", "CP", "CE1", "CE2", "CM1", "CM2", "6e", "5e", "4e", "3e", "Seconde", "Première", "Terminale", "Adulte"];   // v84 : profil parent possible
   const SUJETS = ["maths", "français", "histoire-géo", "sciences", "anglais", "langues", "méthode", "jeu", "discussion"];
   const $ = (id) => document.getElementById(id);
   const chat = $("chat"), input = $("message"), sendBtn = $("send"), photoBtn = $("photoBtn"), micBtn = $("micBtn");
@@ -1599,11 +1599,13 @@ Lis l'échange et réponds UNIQUEMENT par un objet JSON valide, sans aucun texte
     if (age <= 8) return "Âge 7-8 ans : il apprend à lire et à écrire. Phrases courtes, 2 à 4 phrases par réponse, exemples concrets, beaucoup d'encouragements.";
     if (age <= 11) return "Âge 9-11 ans : il aime comprendre comment les choses marchent. Explications claires en 3 à 6 phrases, vocabulaire scolaire expliqué, défis, logique, projets (sciences, robots, programmation Scratch, création).";
     if (age <= 14) return "Âge 12-14 ans : ton plus adulte, jamais enfantin. Méthode, rigueur, autonomie ; propose des projets plus ambitieux.";
+    if (age >= 18) return "Adulte : ton d'égal à égal, comme entre adultes ; ce n'est pas un élève.";
     return "Âge 15 ans et plus : ton d'égal à égal, raisonnement rigoureux, autonomie.";
   }
   function levelGuide(cls) {
     const i = CLASSES.indexOf(cls);
     if (i < 0) return "";
+    if (cls === "Adulte") return "Profil adulte (un parent) : parle-lui d'égal à égal, comme à un adulte, jamais comme à un élève.";
     if (i <= 2) return "Niveau maternelle : l'enfant ne sait pas encore lire, tes réponses lui sont lues à voix haute. Une ou deux phrases très courtes, mots du quotidien, une seule idée à la fois. Compter, couleurs, formes, sons, petites histoires.";
     if (i <= 4) return "Niveau CP-CE1 : il apprend à lire. Phrases très courtes, mots simples, 3 ou 4 lignes maximum. Exemples concrets (billes, bonbons, doigts). Explique tout mot difficile.";
     if (i <= 7) return "Niveau CE2-CM2 (cycle 3) : phrases simples, exemples de la vie quotidienne. Introduis le vocabulaire scolaire (nom, verbe, dizaine, fraction…) en l'expliquant. Réponses de 3 à 6 lignes.";
@@ -4402,7 +4404,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const prof = currentProfile();
     if (prof) {
       const age = Number($("editAge").value);
-      if (Number.isInteger(age) && age >= 3 && age <= 18) prof.age = age;
+      if (Number.isInteger(age) && age >= 3 && age <= 99) prof.age = age;
       if (CLASSES.includes($("editClass").value)) prof.schoolClass = $("editClass").value;
       prof.modes = [...$("allowedModes").querySelectorAll("input:checked")].map((c) => c.value);
       saveJSON(PROFILES_KEY, profiles);
@@ -4517,7 +4519,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const name = $("childName").value.trim();
     const age = Number($("childAge").value);
     const schoolClass = $("childClass").value;
-    if (!name || name.length > 35 || !Number.isInteger(age) || age < 3 || age > 18 || !schoolClass) return;
+    if (!name || name.length > 35 || !Number.isInteger(age) || age < 3 || age > 99 || !schoolClass) return;
     const id = "child_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
     profiles.push({ id, name, age, schoolClass });
     if (!saveJSON(PROFILES_KEY, profiles)) return;
