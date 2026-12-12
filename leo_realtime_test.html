@@ -29,9 +29,153 @@
   .notes .row { margin:4px 0; } .notes select { min-width:70px; }
   .recdot { color:#fff; background:#b3261e; border-radius:10px; padding:6px 10px; font-weight:700; }
   #log { max-height:180px; overflow:auto; font-size:12px; color:var(--mut); white-space:pre-wrap; }
+  /* ---------- v10 : visage de Léo (repris tel quel de la page index v80) ---------- */
+  #robot { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom); }
+  #robot[hidden] { display: none; }
+  #robotBox { width: min(96vw, calc((100vh - 190px) * 0.97), 900px); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #robotBox svg { width: 100%; height: auto; display: block; }
+  #robotExit { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; background: rgba(255,255,255,.08); color: #9fb4d8; border: 0; border-radius: 12px; font-size: 20px; padding: 8px 12px; opacity: .6; }
+  #robotHeard { color: #9fb4d8; font-size: clamp(16px, 2.6vw, 24px); min-height: 1.4em; text-align: center; max-width: 92vw; }
+  #robotSaid { color: #e8f0ff; font-size: clamp(18px, 3vw, 28px); min-height: 1.4em; text-align: center; max-width: 92vw; margin-top: 6px; }
+  #robotHint { color: #5b6b8c; font-size: 15px; margin-top: 8px; }
+.face .eye { fill: #22d3ee; filter: drop-shadow(0 0 10px #22d3ee); transition: fill .3s; }
+.face .glow { fill: #22d3ee; opacity: .07; } .face.happy .glow, .face.sleep .glow { opacity: 0; }
+.face .shine { fill: #ecfeff; opacity: .55; } .face.happy .shine, .face.sleep .shine { display: none; }
+.face .brow rect { fill: #22d3ee; opacity: 0; transition: opacity .25s; }
+.face.question .brow rect, .face.excited .brow rect, .face.listening .brow rect { opacity: .9; }
+.face .smile { fill: none; stroke: #22d3ee; stroke-width: 10; stroke-linecap: round; display: none; }
+.face.happy .smile, .face.excited .smile { display: inline; } .face.happy .mouth, .face.excited .mouth { display: none; }
+.face .qmark { opacity: 0; fill: #fbbf24; font: bold 60px Arial; } .face.question .qmark { opacity: 1; }
+.face .stars { opacity: 0; fill: #fde047; } .face.excited .stars, .face.happy .stars { opacity: 1; animation: dot 1s infinite; }
+.novv .face .eye, .novv .face .mouth, .novv .face .happyEye { filter: none; }
+.novv .face .glow { opacity: .09; }
+.face .mouth { fill: #22d3ee; filter: drop-shadow(0 0 8px #22d3ee); }
+.face .happyEye { display: none; fill: none; stroke: #22d3ee; stroke-width: 14; stroke-linecap: round; filter: drop-shadow(0 0 10px #22d3ee); }
+.face.happy .eye { display: none; } .face.happy .happyEye { display: inline; }
+.face .ring { fill: none; stroke: #22d3ee; stroke-width: 3; opacity: 0; transition: opacity .3s; }
+.face.listening .ring { opacity: .45; }
+.face.listening .eye { fill: #67e8f9; }
+.face .dots { opacity: 0; fill: #22d3ee; } .face.thinking .dots { opacity: 1; }
+.face.thinking .dots circle { animation: dot 1.2s infinite; } .face.thinking .dots circle:nth-child(2) { animation-delay: .2s; } .face.thinking .dots circle:nth-child(3) { animation-delay: .4s; }
+@keyframes dot { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+.face .zzz { opacity: 0; fill: #64748b; font: bold 34px Arial; } .face.sleep .zzz { opacity: 1; animation: dot 2s infinite; }
+.face.sleep .eye, .face.sleep .mouth { fill: #155e75; filter: none; }
+.face .eye { fill: none; filter: none; }
+.face .socket { fill: #081430; stroke: #60a5fa; stroke-width: 4; filter: drop-shadow(0 0 10px #3b82f6aa); }
+.face .pupil { fill: #020617; }
+.face .hl { fill: #ffffff; } .face .hl.small { opacity: .85; }
+.face .brow path { fill: none; stroke: #60a5fa; stroke-width: 12; stroke-linecap: round; filter: drop-shadow(0 0 6px #3b82f6); }
+.face .brow rect { display: none; }
+.face .nose { fill: #60a5fa; filter: drop-shadow(0 0 6px #3b82f6); }
+.face .blush { fill: none; stroke: #60a5fa; stroke-width: 5; stroke-linecap: round; opacity: .75; transition: opacity .3s; }
+.face.happy .blush, .face.excited .blush { opacity: 1; stroke: #93c5fd; }
+.face .mouth, .face.happy .mouth, .face.excited .mouth { display: inline; fill: #081430; stroke: #60a5fa; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 8px #3b82f6aa); }
+.face .tongue { fill: #60a5fa; }
+.face .smile { display: none !important; }
+.face .happyEye { stroke: #60a5fa; filter: drop-shadow(0 0 8px #3b82f6); }
+.face .ring { stroke: #60a5fa; }
+.face .glow, .face .shine { display: none; }
+.face.listening .eye { fill: none; }
+.face.listening .socket { stroke: #93c5fd; }
+.face .dots { fill: #60a5fa; }
+.face.sleep .socket { stroke: #1e3a8a; filter: none; }
+.face.sleep .eye, .face.sleep .mouth { fill: #081430; }
+.face.sleep .brow path, .face.sleep .nose, .face.sleep .blush { opacity: .35; filter: none; }
+.face .socket { display: none; }
+.face .sclera { fill: url(#scleraGrad); stroke: #1e3a8a; stroke-width: 3; filter: drop-shadow(0 4px 6px #1e3a8a55); }
+.face .pupil { fill: #0b1736; }
+.face .brow path { stroke: #13235a; stroke-width: 11; filter: none; }
+.face .nose { fill: #13235a; filter: none; }
+.face .blush { stroke: none; fill: #fbcfe8; opacity: .25; }
+.face.happy .blush, .face.excited .blush { opacity: .6; stroke: none; }
+.face .mouth, .face.happy .mouth, .face.excited .mouth { fill: #13235a; stroke: #13235a; stroke-width: 4; filter: none; }
+.face .tongue { fill: #f472b6; }
+.face .happyEye { stroke: #13235a; filter: none; }
+.face .ring { stroke: #ffffff; }
+.face.listening .ring { opacity: .35; }
+.face .dots { fill: #13235a; }
+.face .zzz { fill: #13235a; }
+.face.sleep .sclera { fill: #bfdbfe; }
+.face.sleep .brow path, .face.sleep .nose { opacity: .5; }
+.face .sclera { stroke: #1a2f7a; stroke-width: 3; filter: drop-shadow(0 10px 12px rgba(8, 22, 80, .45)) drop-shadow(0 2px 2px rgba(8, 22, 80, .3)); }
+.face .iris { stroke: #12245f; stroke-width: 2.5; }
+.face .hl { fill: #ffffff; filter: drop-shadow(0 0 4px rgba(255,255,255,.9)); }
+.face .hlarc { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; opacity: .55; }
+.face .brow path { stroke: url(#browGrad); stroke-width: 13; filter: drop-shadow(0 5px 4px rgba(8, 22, 80, .45)); }
+.face .nose { fill: url(#noseGrad); filter: drop-shadow(0 4px 3px rgba(8, 22, 80, .45)); }
+.face .noseHl { fill: #ffffff; opacity: .45; }
+.face .blush { fill: url(#blushGrad); opacity: .55; }
+.face.happy .blush, .face.excited .blush { opacity: .9; }
+.face .mouth, .face.happy .mouth, .face.excited .mouth { fill: url(#mouthGrad); stroke: #0b1640; stroke-width: 4; filter: drop-shadow(0 6px 5px rgba(8, 22, 80, .45)) drop-shadow(0 -1px 0 rgba(255,255,255,.35)); }
+.face .tongue { fill: url(#tongueGrad); }
+.face .happyEye { stroke: url(#browGrad); filter: drop-shadow(0 5px 4px rgba(8, 22, 80, .45)); }
+.face .brow path, .face .nose { filter: drop-shadow(0 0 6px rgba(80,140,255,.6)); }
+.face .mouth, .face.happy .mouth, .face.excited .mouth { stroke: #9cc8ff; stroke-width: 3; filter: none; }
+.face .mouthG { filter: drop-shadow(0 0 10px rgba(80,140,255,.55)); }
+.face .happyEye { filter: drop-shadow(0 0 6px rgba(80,140,255,.6)); }
+.face .blush { opacity: .55; mix-blend-mode: screen; }
+.face.happy .blush, .face.excited .blush { opacity: .85; }
+.face .dots, .face .zzz { fill: #7cb8ff; }
 </style>
 </head>
 <body>
+<div id="robot" hidden>
+  <button id="robotExit" type="button" aria-label="Réglages et rapport">⚙️</button>
+  <div id="robotBox" role="button" aria-label="Touche le visage de Léo">
+<svg viewBox="40 30 320 330" id="robotFace" class="face idle">
+      <defs>
+        <radialGradient id="irisGrad" cx="50%" cy="65%" r="62%">
+          <stop offset="0%" stop-color="#7dd3fc"/><stop offset="50%" stop-color="#3b82f6"/><stop offset="85%" stop-color="#1d4ed8"/><stop offset="100%" stop-color="#1e3a8a"/>
+        </radialGradient>
+        <radialGradient id="scleraGrad" cx="42%" cy="34%" r="72%"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#f3f7ff"/><stop offset="85%" stop-color="#c9d8f6"/><stop offset="100%" stop-color="#9fb6e6"/></radialGradient>
+        <linearGradient id="lidShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0b1a52" stop-opacity=".45"/><stop offset="32%" stop-color="#0b1a52" stop-opacity="0"/></linearGradient>
+        <radialGradient id="pupilGrad" cx="45%" cy="40%" r="60%"><stop offset="0%" stop-color="#1b2a63"/><stop offset="100%" stop-color="#050a1f"/></radialGradient>
+        <radialGradient id="irisGlow" cx="50%" cy="85%" r="55%"><stop offset="0%" stop-color="#a5f3fc" stop-opacity=".75"/><stop offset="100%" stop-color="#a5f3fc" stop-opacity="0"/></radialGradient>
+        <linearGradient id="browGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7cb8ff"/><stop offset="100%" stop-color="#2f6bff"/></linearGradient>
+        <linearGradient id="noseGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9cc8ff"/><stop offset="100%" stop-color="#2f6bff"/></linearGradient>
+        <linearGradient id="mouthGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1a2f8a"/><stop offset="100%" stop-color="#3f6dff"/></linearGradient>
+        <radialGradient id="tongueGrad" cx="50%" cy="30%" r="70%"><stop offset="0%" stop-color="#fbcfe8"/><stop offset="45%" stop-color="#f472b6"/><stop offset="100%" stop-color="#be185d"/></radialGradient>
+        <radialGradient id="blushGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ff8cc6" stop-opacity=".9"/><stop offset="100%" stop-color="#ff8cc6" stop-opacity="0"/></radialGradient>
+        <clipPath id="eyeClip"><ellipse rx="52" ry="58"/></clipPath>
+        <clipPath id="mouthClip"><path id="mouthClipPath" d="M158 262 Q200 270 242 262 Q200 300 158 262Z"/></clipPath>
+      </defs>
+      <circle class="ring" id="ring" cx="200" cy="190" r="170"/>
+      <!-- sourcils foncés -->
+      <g class="brow" id="browL"><path d="M90 82 Q126 62 160 74"/></g>
+      <g class="brow" id="browR"><path d="M240 74 Q274 62 310 82"/></g>
+      <!-- yeux : blanc + grand iris bleu + pupille + reflets -->
+      <g transform="translate(128 150)"><g class="eye" id="eyeL">
+        <ellipse class="sclera" rx="54" ry="60"/>
+        <g clip-path="url(#eyeClip)"><g id="irisL"><circle r="44" fill="url(#irisGrad)" class="iris"/><circle r="44" fill="url(#irisGlow)"/><circle r="23" fill="url(#pupilGrad)" class="pupil"/>
+          <circle class="hl" cx="14" cy="-15" r="11"/><circle class="hl small" cx="-13" cy="14" r="5"/><path class="hlarc" d="M-30 -14 Q-24 -30 -8 -36"/></g>
+          <ellipse class="lid" rx="54" ry="60" fill="url(#lidShade)"/></g>
+      </g></g>
+      <g transform="translate(272 150)"><g class="eye" id="eyeR">
+        <ellipse class="sclera" rx="54" ry="60"/>
+        <g clip-path="url(#eyeClip)"><g id="irisR"><circle r="44" fill="url(#irisGrad)" class="iris"/><circle r="44" fill="url(#irisGlow)"/><circle r="23" fill="url(#pupilGrad)" class="pupil"/>
+          <circle class="hl" cx="14" cy="-15" r="11"/><circle class="hl small" cx="-13" cy="14" r="5"/><path class="hlarc" d="M-30 -14 Q-24 -30 -8 -36"/></g>
+          <ellipse class="lid" rx="54" ry="60" fill="url(#lidShade)"/></g>
+      </g></g>
+      <path class="happyEye" d="M80 162 Q128 108 176 162"/><path class="happyEye" d="M224 162 Q272 108 320 162"/>
+      <!-- petit nez -->
+      <path class="nose" d="M189 216 Q200 210 211 216 Q208 228 200 231 Q192 228 189 216Z"/><ellipse class="noseHl" cx="196" cy="216" rx="4" ry="2"/>
+      <!-- joues -->
+      <g class="blush"><ellipse cx="78" cy="236" rx="30" ry="17"/><ellipse cx="322" cy="236" rx="30" ry="17"/></g>
+      <!-- bouche souriante qui parle + langue -->
+      <g class="mouthG">
+        <path class="mouth" id="mouth" d="M158 262 Q200 270 242 262 Q200 300 158 262Z"/>
+        <ellipse class="tongue" id="tongue" cx="200" cy="280" rx="18" ry="8" clip-path="url(#mouthClip)"/>
+      </g>
+      <text class="qmark" x="330" y="96">?</text>
+      <g class="stars"><path d="M60 60 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6z"/><path d="M340 290 l5 11 11 5 -11 5 -5 11 -5 -11 -11 -5 11 -5z"/></g>
+      <g class="dots"><circle cx="300" cy="60" r="7"/><circle cx="322" cy="48" r="7"/><circle cx="344" cy="36" r="7"/></g>
+      <text class="zzz" x="300" y="84">Z z</text>
+    </svg>
+  </div>
+  <div id="robotHeard"></div>
+  <div id="robotSaid"></div>
+  <div id="robotHint">Touche le visage pour réveiller Léo</div>
+</div>
 <h1>🤖 Léo Realtime — prototype d'essai</h1>
 <div class="sub">Conversation vocale temps réel (OpenAI). Indépendant du Léo habituel. Profil fictif. Un adulte reste présent. Aucun son n'est enregistré par cette page.</div>
 
@@ -68,7 +212,7 @@
 </div>
 
 <div class="row">
-  <button id="start">▶️ Démarrer Léo</button>
+  <button id="start">▶️ Démarrer Léo</button> <button id="robotOpen" type="button">🤖 Visage de Léo</button>
   <button id="stop" disabled>⏹ Arrêter</button>
   <span id="chrono">0:00 / 5:00</span>
 </div>
@@ -159,7 +303,7 @@
     throw Error("outil inconnu : " + name);
   }
   function startTool(callId, name, args) {
-    if (!S || !callId || S.toolProm[callId]) return;
+    if (!S || !callId || S.toolProm[callId] || name === "se_taire") return;
     const t0 = now();
     S.toolProm[callId] = runTool(name, args).then(
       (res) => { const ms = Math.round(now() - t0); S.toolLog.push({ name, ok: true, ms }); S.tl.push({ who: "info", at: rel(now()), text: "outil " + name + " (" + ms + " ms) → " + JSON.stringify(res) }); return res; },
@@ -167,7 +311,12 @@
   }
   async function finishTools(calls) {
     const sess = S;
+    const silent = calls.filter((c) => c.name === "se_taire");   // v11 : la phrase n'était pas pour Léo
+    silent.forEach((c) => { send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: '{"ok":true}' } }); S.toolLog.push({ name: "se_taire", ok: true, ms: 0 }); S.tl.push({ who: "info", at: rel(now()), text: "Léo se tait (" + (function () { try { return JSON.parse(c.arguments || "{}").raison || "pas pour lui"; } catch { return "pas pour lui"; } })() + ")" }); });
+    calls = calls.filter((c) => c.name !== "se_taire");
+    if (!calls.length) { setState("listen", "J'écoute"); if (S.replyAfter) { S.replyAfter = false; reply(); } return; }
     calls.forEach((c) => startTool(c.call_id, c.name, c.arguments));
+    S.replyAfter = false;
     const outs = await Promise.all(calls.map((c) => sess.toolProm[c.call_id]));
     if (S !== sess) return;
     calls.forEach((c, k) => send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(outs[k]) } }));
@@ -239,6 +388,7 @@
     if (S) return;
     if (!adultOk($("prof").value)) { setState("off", "Code parent incorrect : profil adulte refusé"); return; }
     S = fresh();
+    robotAC(); wake(true);   // v10
     S.recorded = REC.on; S.recAudio = REC.on && REC.audio;
     $("recLive").style.display = REC.on ? "" : "none";
     $("start").disabled = true;
@@ -255,6 +405,7 @@
       const pc = S.pc = new RTCPeerConnection();
       pc.ontrack = (e) => {
         S.audio.srcObject = e.streams[0]; S.audio.play().catch(() => {});
+        robotAudio(e.streams[0]);   // v10 : la bouche suit la vraie voix de Léo
         if (!S.t0) { S.t0 = now(); S.startedAt = new Date(); }
         startRec(e.streams[0]);
       };
@@ -337,7 +488,7 @@
     } else { try { s.ac && s.ac.close(); } catch {} }
     if (s.sid) call({ action: "stop", sid: s.sid, reason: String(reason).slice(0, 40), usage: s.usage, costUsd: cost(s).total }, true).then(
       (d) => log("serveur : session close (" + (d.reason || "ok") + ")"), (e) => log("⚠️ arrêt serveur : " + e.message));
-    last = s; S = null;
+    last = s; S = null; wake(false); RB.an = null;   // v10
     $("start").disabled = !settings.email; $("stop").disabled = true;
     setState("off", "Léo est arrêté (" + reason + ")");
     log("arrêt : " + reason);
@@ -417,6 +568,7 @@
         if (ev.item_id && S.blips && S.blips.has(ev.item_id)) send({ type: "conversation.item.delete", item_id: ev.item_id });
         break;
       case "response.created":
+        $("robotSaid").textContent = "";   // v10 : sous-titres de Léo
         S.curResp = ev.response && ev.response.id; S.respActive = true;
         if (S.greetPending && !S.greetId) S.greetId = S.curResp;          // v6 : on repère la réponse d'accueil
         lTurn(S.curResp).created = rel(t);
@@ -449,6 +601,7 @@
       case "conversation.item.input_audio_transcription.completed": {
         const tx = String(ev.transcript || "").trim();
         const u = uTurn(ev.item_id); u.text = tx; u.stt = tx ? "ok" : "vide";
+        if (tx) $("robotHeard").textContent = "« " + tx + " »";   // v10
         if (ev.usage && ev.usage.type === "duration") S.sttSec += Number(ev.usage.seconds) || 0;
         const B = S.B;
         if (B && B.u === u && B.waiting) {
@@ -469,9 +622,13 @@
         u.stt = "échec : " + ((ev.error && ev.error.message) || "reconnaissance impossible");
         break;
       }
+      case "response.output_audio_transcript.delta":
+        if (ev.delta) $("robotSaid").textContent += ev.delta;
+        break;
       case "response.output_audio_transcript.done": {
         const tx = String(ev.transcript || "").trim();
         if (!tx) break;
+        $("robotSaid").textContent = tx;
         lTurn(ev.response_id).text = tx;
         S.turnsLeo++; S.lastLeo = tx;
         S.leoWords.push(words(tx).length);
@@ -501,7 +658,7 @@
           S.greetPending = false;
           if (r.status === "cancelled" && !S.greetRetried) { S.greetRetried = true; S.greetPending = true; S.greetId = null; send({ type: "response.create", response: { instructions: S.greeting } }); }
           else if (S.afterGreet) { S.afterGreet = false; S.replyAfter = false; send({ type: "response.create" }); }
-        } else if (calls.length) { S.replyAfter = false; finishTools(calls); }   // v8 : réponse après le résultat de l'outil
+        } else if (calls.length) { finishTools(calls); }   // v8 : réponse après le résultat de l'outil
         else if (S.replyAfter) { S.replyAfter = false; send({ type: "response.create" }); }
         S.respN++;
         const u = r.usage;
@@ -624,7 +781,7 @@
       ["Transcription des phrases (durée reçue d'OpenAI)", s.sttSec ? s.sttSec.toFixed(0) + " s (coût non compté ci-dessus)" : "non fournie"],
       ["Réponses avec consommation reçue", s.usageN + " / " + s.respN],
       ["Phrases non reconnues (échec ou vide)", s.sttFail + s.tl.filter((u) => u.who === "enfant" && u.stt === "vide").length],
-      ["Outils utilisés (heure / météo)", s.toolLog.length ? s.toolLog.map((x) => x.name + (x.ok ? " " + x.ms + " ms" : " ÉCHEC (" + x.err + ")")).join(", ") : "aucun"],
+      ["Outils utilisés (heure / météo / se taire)", s.toolLog.length ? s.toolLog.map((x) => x.name + (x.ok ? " " + x.ms + " ms" : " ÉCHEC (" + x.err + ")")).join(", ") : "aucun"],
       ["Erreurs", s.errors.length ? s.errors.slice(-3).join(" | ") : "aucune"]
     ];
   }
@@ -662,7 +819,7 @@
   }
   function report() {
     const s = S || last;
-    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v9) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
+    const L = ["=== LÉO REALTIME — rapport d'essai (prototype v11) ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent];
     if (s) {
       L.push("Session : " + (s.startedAt ? s.startedAt.toLocaleTimeString("fr-FR") : "–") + " · fin : " + (s.endReason || "en cours"));
       rows(s).forEach(([k, v]) => L.push(k + " : " + v));
@@ -753,7 +910,7 @@
     const c = cost(s), stamp = (s.startedAt || new Date()).toISOString().slice(0, 16).replace(/[:T]/g, "-");
     const ext = /webm/.test(s.recMime) ? "webm" : "m4a";
     const data = {
-      type: "Léo Realtime — conversation de test", version_prototype: "v9", date: s.startedAt ? s.startedAt.toISOString() : null,
+      type: "Léo Realtime — conversation de test", version_prototype: "v11", date: s.startedAt ? s.startedAt.toISOString() : null,
       appareil: navigator.userAgent, modele: s.model, voix: s.voice, reactivite: s.eager, duree_max_s: s.maxSec,
       duree_s: Math.round(s.durSec || 0), fin: s.endReason,
       horloge: "Tous les temps sont en millisecondes depuis le début de la session (connexion audio établie).",
@@ -814,9 +971,89 @@
     $("recSetup").style.display = ""; $("recActive").style.display = "none"; $("recBadgeOff").style.display = ""; $("recConsent").checked = false;
   };
 
-  function setState(cls, txt) { const e = $("state"); e.className = cls; e.textContent = txt; }
+  function setState(cls, txt) {
+    const e = $("state"); e.className = cls; e.textContent = txt;
+    RB.state = { listen: "listening", think: "thinking", talk: "speaking" }[cls] || (S ? "idle" : "sleep");   // v10 : humeur du visage
+    $("robotHint").textContent = S ? "Touche le visage pour endormir Léo" : (cls === "off" && /❌/.test(txt) ? txt : "Touche le visage pour réveiller Léo");
+  }
   function log(m) { const e = $("log"); e.textContent = new Date().toLocaleTimeString("fr-FR") + "  " + m + "\n" + e.textContent.slice(0, 6000); }
   $("maxMin").onchange = () => { if (!S) $("chrono").textContent = "0:00 / " + $("maxMin").value + ":00"; };
+
+  // ---------- v10 : visage animé (même dessin que l'index v80) ----------
+  const RB = { on: false, state: "sleep", look: { x: 0, y: 0, tx: 0, ty: 0, next: 0 }, blink: 0, nextBlink: 0, mouth: 0, syl: { val: 0, until: 0, wide: 0.5 }, ac: null, an: null, buf: null, wl: null };
+  function robotAC() {
+    try { if (!RB.ac) { const AC = window.AudioContext || window.webkitAudioContext; RB.ac = new AC(); } if (RB.ac.resume) RB.ac.resume(); } catch { RB.ac = null; }
+  }
+  function robotAudio(stream) {
+    try { if (!RB.ac) return; const src = RB.ac.createMediaStreamSource(stream); RB.an = RB.ac.createAnalyser(); RB.an.fftSize = 512; RB.buf = new Float32Array(RB.an.fftSize); src.connect(RB.an); } catch { RB.an = null; }
+  }
+  function rLevel() {
+    if (!RB.an) return -1;
+    RB.an.getFloatTimeDomainData(RB.buf); let q = 0; for (let i = 0; i < RB.buf.length; i++) q += RB.buf[i] * RB.buf[i];
+    return Math.sqrt(q / RB.buf.length);
+  }
+  async function wake(on) {
+    try { if (on && navigator.wakeLock && !RB.wl) RB.wl = await navigator.wakeLock.request("screen"); if (!on && RB.wl) { RB.wl.release(); RB.wl = null; } } catch {}
+  }
+  function robotShow(on) {
+    RB.on = on; $("robot").hidden = !on;
+    try { localStorage.setItem("leo_rt_robot", on ? "1" : "0"); } catch {}
+    if (on) requestAnimationFrame(rFrame);
+  }
+  $("robotOpen").onclick = () => robotShow(true);
+  $("robotExit").onclick = (e) => { e.stopPropagation(); robotShow(false); };
+  $("robotBox").onclick = () => { if (S) stop("visage touché"); else if (!$("start").disabled) start(); };
+  const rob = (id) => document.getElementById(id);
+  function rFrame() {
+    if (!RB.on) return;
+    const now = Date.now(), st = RB.state, face = rob("robotFace");
+    const cls = "face " + st;
+    if (face.getAttribute("class") !== cls) face.setAttribute("class", cls);
+    if (now > RB.look.next) {
+      const range = st === "thinking" ? 0 : st === "listening" ? 6 : 22;
+      RB.look.tx = (Math.random() * 2 - 1) * range; RB.look.ty = (Math.random() * 2 - 1) * range * 0.5;
+      if (st === "thinking") { RB.look.tx = 18; RB.look.ty = -22; }
+      RB.look.next = now + 900 + Math.random() * 2200;
+    }
+    RB.look.x += (RB.look.tx - RB.look.x) * 0.12; RB.look.y += (RB.look.ty - RB.look.y) * 0.12;
+    if (now > RB.nextBlink && st !== "sleep") { RB.blink = 1; RB.nextBlink = now + 2200 + Math.random() * 3500; }
+    RB.blink = Math.max(0, RB.blink - 0.12);
+    const open = st === "sleep" ? 0.08 : 1 - Math.sin(RB.blink * Math.PI) * 0.92;
+    const tall = st === "listening" ? 1.12 : st === "thinking" ? 0.8 : 1;
+    const tr = `scale(${(0.96 + 0.04 * tall).toFixed(3)} ${(open * (0.9 + 0.1 * tall)).toFixed(3)})`;
+    rob("eyeL").setAttribute("transform", tr); rob("eyeR").setAttribute("transform", tr);
+    const ix = Math.max(-9, Math.min(9, RB.look.x * 0.5)).toFixed(1), iy = Math.max(-11, Math.min(11, RB.look.y * 0.5)).toFixed(1);
+    rob("irisL").setAttribute("transform", `translate(${ix} ${iy})`); rob("irisR").setAttribute("transform", `translate(${ix} ${iy})`);
+    const lift = st === "listening" ? -6 : 0;
+    rob("browL").setAttribute("transform", st === "thinking" ? "translate(0 4)" : `translate(0 ${lift})`);
+    rob("browR").setAttribute("transform", st === "thinking" ? "translate(0 -6)" : `translate(0 ${lift})`);
+    let target = 0;
+    if (st === "speaking") {
+      const l = rLevel();
+      if (l >= 0 && RB.sawSound) target = l < 0.015 ? 0 : Math.min(1, Math.sqrt(l) * 2.2);
+      else {   // pas de niveau mesurable (Safari) : bouche animée en syllabes
+        if (l > 0.02) RB.sawSound = true;
+        if (now > RB.syl.until) { const c = RB.syl.val > 0.25; RB.syl.val = c ? Math.random() * 0.12 : 0.35 + Math.random() * 0.6; RB.syl.until = now + (c ? 50 + Math.random() * 70 : 90 + Math.random() * 140); }
+        target = RB.syl.val;
+      }
+      if (Math.abs(target - RB.mouth) > 0.25) RB.syl.wide = Math.random();
+    }
+    RB.mouth += (target - RB.mouth) * 0.5;
+    setMouth(RB.mouth, st);
+    requestAnimationFrame(rFrame);
+  }
+  function setMouth(m, st) {
+    let w = st === "sleep" ? 18 : st === "thinking" ? 14 : 36;
+    let h = st === "speaking" ? 5 + m * 30 : st === "sleep" ? 2 : st === "thinking" ? 9 : st === "listening" ? 18 : 22;
+    if (st === "speaking") w = 36 - m * 8 + (m > 0.3 ? (RB.syl.wide - 0.5) * 12 : 0);
+    const cx = 200, y = 262, curve = st === "thinking" ? 2 : 9;
+    const d = `M${(cx - w).toFixed(1)} ${y} Q${cx} ${y + curve} ${(cx + w).toFixed(1)} ${y} Q${cx} ${(y + curve + h * 2).toFixed(1)} ${(cx - w).toFixed(1)} ${y}Z`;
+    rob("mouth").setAttribute("d", d); rob("mouthClipPath").setAttribute("d", d);
+    const t = rob("tongue");
+    if (h < 12) t.setAttribute("ry", "0");
+    else { const bottom = y + (curve + h * 2) / 2, ry = h * 0.42; t.setAttribute("cx", cx); t.setAttribute("cy", (bottom - ry * 0.35).toFixed(1)); t.setAttribute("rx", (w * 0.48).toFixed(1)); t.setAttribute("ry", ry.toFixed(1)); }
+  }
+  try { if (localStorage.getItem("leo_rt_robot") === "1") robotShow(true); } catch {}
 
   access(); render(); showOld();
 })();
