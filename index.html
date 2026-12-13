@@ -656,7 +656,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v86 (nouvelle voix + visages)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v87 (nouvelle voix + visages)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -773,6 +773,12 @@
             <option value="echo">Echo : garçon, calme</option>
           </select></label>
           <label>Ville pour la météo <input type="text" id="rtCity" autocomplete="off"></label>
+        </div>
+        <div class="card">
+          <h3>📋 Rapports de conversation (nouvelle voix)</h3>
+          <p class="note">Les 5 dernières conversations du mode robot, avec les mesures et le texte de ce qui a été dit (jamais le son). Gardés seulement sur cet iPad.</p>
+          <div id="rtRepList"></div>
+          <button type="button" id="rtRepWipe" class="small-btn grey">🗑️ Effacer les rapports</button> <span id="rtRepMsg" class="note"></span>
         </div>
         <div class="card">
           <h3>👀 Léo reconnaît les visages</h3>
@@ -5593,6 +5599,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const s = LRT.S;
     // v86 : « se_taire » = la phrase n'était pas pour Léo (on se parle entre nous) → il ne dit rien
     const silent = calls.filter((c) => c.name === "se_taire");
+    silent.forEach((c) => { let why = "pas pour lui"; try { why = JSON.parse(c.arguments || "{}").raison || why; } catch {} s.log.silent++; rtLine(s, "info", "Léo se tait (" + why + ")"); });
     silent.forEach((c) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: '{"ok":true}' } }));
     calls = calls.filter((c) => c.name !== "se_taire");
     if (!calls.length) {
@@ -5611,6 +5618,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   // ---- interruptions : il faut de vrais mots pour couper Léo ----
   function rtConfirm(B) {
     const s = LRT.S; if (!s || B.confirmed || s.B !== B) return;
+    if (B.duringLeo) s.log.cut++;
     B.confirmed = true; clearTimeout(B.timer); clearTimeout(B.fallback);
     if (s.respActive) rtSend({ type: "response.cancel" });
     if (s.leoSpeaking) {
@@ -5621,6 +5629,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function rtIgnore(B) {
     const s = LRT.S; if (!s || B.confirmed || s.B !== B || B.ignored) return;
     B.ignored = true; clearTimeout(B.timer); clearTimeout(B.fallback);
+    s.log.ignored++;
     s.blips.add(B.id); rtSend({ type: "conversation.item.delete", item_id: B.id });
     if (B.cancelledPending || (!s.leoSpeaking && !s.respActive)) rtReply();
   }
@@ -5640,7 +5649,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const B = s.B;
         if (s.greetPending) { s.afterGreet = true; break; }
         if (B && B.id === ev.item_id && B.duringLeo && !B.confirmed) { clearTimeout(B.timer); B.waiting = true; B.fallback = setTimeout(() => rtIgnore(B), 1500); }
-        else { clearTimeout(s.replyTimer); s.replyTimer = setTimeout(() => { if (LRT.S === s) { s.replyTimer = null; rtReply(); } }, 250); LRT.face = "thinking"; }
+        else { s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.replyTimer = setTimeout(() => { if (LRT.S === s) { s.replyTimer = null; rtReply(); } }, 250); LRT.face = "thinking"; }
         break;
       }
       case "input_audio_buffer.committed":
@@ -5657,7 +5666,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           else if (w.length <= 2) rtIgnore(B);
           else { rtConfirm(B); rtReply(); }
         }
-        if (tx && !s.blips.has(ev.item_id)) rob("robotHeard").textContent = "« " + tx + " »";
+        if (tx && !s.blips.has(ev.item_id)) { rob("robotHeard").textContent = "« " + tx + " »"; rtLine(s, "PERSONNE", tx); }
         break;
       }
       case "response.created":
@@ -5670,6 +5679,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         break;
       case "output_audio_buffer.started":
         s.leoSpeaking = true; s.aStart = performance.now(); LRT.face = "speaking"; R.lastActivity = Date.now();
+        if (s.log.open == null) s.log.open = Math.round(s.aStart - s.log.click);   // v87 : du toucher au 1er son
+        else if (s.stopAt) s.log.lat.push(Math.round(s.aStart - s.stopAt));
+        s.stopAt = 0;
         break;
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":
@@ -5680,11 +5692,12 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         break;
       case "response.output_audio_transcript.done": {
         const tx = String(ev.transcript || "").trim();
-        if (tx) { s.lastLeo = tx; rob("robotSub").textContent = tx; }
+        if (tx) { s.lastLeo = tx; rob("robotSub").textContent = tx; rtLine(s, "LÉO", tx); }
         break;
       }
       case "response.function_call_arguments.done":
         rtStartTool(ev.call_id, ev.name, ev.arguments);
+        if (ev.name !== "se_taire") s.log.tools.push(ev.name);
         break;
       case "response.done": {
         const r = ev.response || {};
@@ -5712,7 +5725,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (!settings.email || !settings.emailPass) { robotStatus("Confirme d'abord ton adresse mail dans l'Espace parent."); return; }
     if (HF.on) { HF.on = false; hfReset(); if (!MT.open) micStop(); }
     if (speakingNow()) stopSpeaking();
-    const s = LRT.S = { pc: null, dc: null, mic: null, audio: null, ac: null, an: null, sawSound: false, B: null, blips: new Set(), tools: {}, respActive: false, leoSpeaking: false, text: "", lastLeo: "" };
+    const s = LRT.S = { log: rtLogNew(currentProfile()), pc: null, dc: null, mic: null, audio: null, ac: null, an: null, sawSound: false, B: null, blips: new Set(), tools: {}, respActive: false, leoSpeaking: false, text: "", lastLeo: "" };
     LRT.active = true; LRT.face = "thinking";
     rob("robotMic").classList.add("on");
     rob("robotSub").replaceChildren(); rob("robotHeard").textContent = "";
@@ -5754,9 +5767,17 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function rtPrime() {   // v83 : son débloqué tout de suite (geste de l'enfant), avant la caméra
     try { if (!LRT.ac || LRT.ac.state === "closed") { const AC = window.AudioContext || window.webkitAudioContext; LRT.ac = new AC(); } if (LRT.ac.resume) LRT.ac.resume(); } catch { LRT.ac = null; }
   }
+  function rtSwitch() {   // v87 : changement de personne = nouvelle session, rien de la conversation précédente ne reste
+    if (!LRT.active) return rtWake();
+    const from = LRT.S && LRT.S.log ? LRT.S.log.who : "?";
+    rtStop("changement de personne");
+    LRT.switchFrom = from;
+    rtWake();
+  }
   async function rtWake() {
     if (LRT.waking) return;
     LRT.waking = true; rtPrime();
+    LRT.click = performance.now();
     try {
       await faceFirst();
       const p = currentProfile();
@@ -5768,6 +5789,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function rtStop(reason) {
     const s = LRT.S; if (!s) return;
     LRT.S = null; LRT.active = false; LRT.face = "listening";
+    try { rtLogSave(s, reason); } catch {}
     clearInterval(s.ping); clearTimeout(s.limit); clearTimeout(s.replyTimer);
     try { s.dc && s.dc.close(); } catch {}
     try { s.pc && s.pc.close(); } catch {}
@@ -5779,6 +5801,60 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     R.lastActivity = Date.now();
     robotStatus(reason === "pause" ? "Je fais une petite pause. Touche mon visage pour me réveiller !" : "Touche mon visage pour me parler !");
   }
+  // ---------- v87 : rapport de conversation (gardé sur cet iPad seulement, les 5 derniers) ----------
+  const RT_REP_KEY = "leo_rt_reports_v87";
+  function rtLogNew(p) {
+    const l = { click: LRT.click || performance.now(), start: new Date(), who: p ? p.name + " (" + (p.age || "?") + " ans)" : "?", from: LRT.switchFrom || "", open: null, lat: [], cut: 0, ignored: 0, silent: 0, tools: [], lines: [] };
+    LRT.click = 0; LRT.switchFrom = "";
+    return l;
+  }
+  function rtLine(s, who, text) {
+    const sec = Math.round((performance.now() - s.log.click) / 100) / 10;
+    const m = Math.floor(sec / 60), r = (sec - m * 60).toFixed(1).padStart(4, "0");
+    s.log.lines.push("[" + m + ":" + r + "] " + who + (who === "info" ? " — " + text : " : « " + text + " »"));
+  }
+  function rtLogSave(s, reason) {
+    const l = s.log; if (!l) return;
+    const q = (a, p) => { if (!a.length) return "–"; const b = a.slice().sort((x, y) => x - y); return (b[Math.min(b.length - 1, Math.floor(p * b.length))] / 1000).toFixed(2) + " s"; };
+    const words = l.lines.filter((x) => / LÉO : /.test(x)).map((x) => x.split(" : ")[1].split(/\s+/).length);
+    const dur = Math.round((performance.now() - l.click) / 1000);
+    const txt = ["=== LÉO v87 — rapport de conversation ===",
+      "Date : " + l.start.toLocaleString("fr-FR"),
+      "Personne : " + l.who + (l.from ? " (nouvelle session après changement : " + l.from + " → " + l.who + ")" : ""),
+      "Voix : " + rtVoice() + " · durée : " + Math.floor(dur / 60) + " min " + (dur % 60) + " s · fin : " + (reason || "?"),
+      "Ouverture : du toucher au 1er son de Léo : " + (l.open == null ? "–" : (l.open / 1000).toFixed(2) + " s"),
+      "Réponse après ta phrase — médiane : " + q(l.lat, 0.5) + " · 90 % en moins de : " + q(l.lat, 0.9) + " (" + l.lat.length + " réponses)",
+      "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
+      "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
+      "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
+      "", "--- Conversation (texte) ---"].concat(l.lines).join("\n");
+    const all = readJSON(RT_REP_KEY, []);
+    all.push({ at: Date.now(), txt });
+    saveJSON(RT_REP_KEY, all.slice(-5));
+    rtRepList();
+  }
+  function rtRepList() {
+    const box = document.getElementById("rtRepList"); if (!box) return;
+    const all = readJSON(RT_REP_KEY, []); box.replaceChildren();
+    if (!all.length) { box.append(el("p", "note", "Aucun rapport pour l'instant : parle avec Léo en mode robot.")); return; }
+    all.slice().reverse().forEach((r, i) => {
+      const b = el("button", "small-btn grey", "📋 Copier " + (i === 0 ? "le dernier rapport" : "le rapport") + " — " + new Date(r.at).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }));
+      b.type = "button"; b.style.cssText = "display:block;margin:6px 0";
+      b.addEventListener("click", async () => {
+        let ok = false;
+        try { await navigator.clipboard.writeText(r.txt); ok = true; } catch {}
+        if (!ok) { const t = document.createElement("textarea"); t.value = r.txt; document.body.append(t); t.select(); try { ok = document.execCommand("copy"); } catch {} t.remove(); }
+        document.getElementById("rtRepMsg").textContent = ok ? "✅ Copié : colle-le dans la conversation avec Claude." : "😕 Copie impossible.";
+      });
+      box.append(b);
+    });
+  }
+  (() => {
+    const w = document.getElementById("rtRepWipe");
+    if (w) w.addEventListener("click", () => { try { localStorage.removeItem(RT_REP_KEY); } catch {} rtRepList(); document.getElementById("rtRepMsg").textContent = "🗑️ Rapports effacés."; });
+    const sd = document.getElementById("settingsDialog");
+    if (sd) new MutationObserver(() => { if (sd.open) rtRepList(); }).observe(sd, { attributes: true, attributeFilter: ["open"] });
+  })();
   document.addEventListener("visibilitychange", () => { if (document.hidden && LRT.active) rtStop("page cachée"); });
   window.addEventListener("pagehide", () => { if (LRT.active) rtStop("page fermée"); });
   (() => {   // réglages dans l'Espace parent (onglet Voix)
@@ -5883,7 +5959,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const id = faceMatch(r.descriptor);
         if (!id || id === activeId) { FACE.streak = 0; return; }
         FACE.streak = FACE.cand === id ? FACE.streak + 1 : 1; FACE.cand = id;
-        if (FACE.streak >= 2) { FACE.streak = 0; whoSwitch(id); rtPersona(currentProfile()); }
+        if (FACE.streak >= 2) { FACE.streak = 0; whoSwitch(id); rtSwitch(); }   // v87 : nouvelle session propre
       } catch {} finally { FACE.busy = false; }
     }, 1500);
   }
@@ -6013,7 +6089,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     rob("robotHeard").textContent = "";
     closePanel();
     if (rtOn()) {   // v85 : nouvelle voix → Léo se réveille tout de suite et c'est lui qui dit bonjour
-      if (LRT.active) rtPersona(p); else rtWake();
+      if (LRT.active) rtSwitch(); else rtWake();   // v87
       return;
     }
     const hint = projectHint(p);
