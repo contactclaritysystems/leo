@@ -656,7 +656,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v87 (nouvelle voix + visages)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v88 (nouvelle voix + visages)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -5458,6 +5458,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     }
     if (rtOn() && !R.recording) {   // v81 : nouvelle voix temps réel
       closePanel();
+      if (LRT.waking || (LRT.active && LRT.S && !LRT.S.ready)) { robotStatus("Je me réveille, une seconde…"); return; }   // v88 : un 2e toucher n'annule plus le réveil
       if (LRT.active) rtStop("visage touché"); else rtWake();
       return;
     }
@@ -5678,7 +5679,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (ev.item && ev.item.type === "message") s.itemId = ev.item.id;
         break;
       case "output_audio_buffer.started":
-        s.leoSpeaking = true; s.aStart = performance.now(); LRT.face = "speaking"; R.lastActivity = Date.now();
+        s.leoSpeaking = true; s.aStart = performance.now(); LRT.face = "speaking"; R.lastActivity = Date.now(); s.ready = true;
         if (s.log.open == null) s.log.open = Math.round(s.aStart - s.log.click);   // v87 : du toucher au 1er son
         else if (s.stopAt) s.log.lat.push(Math.round(s.aStart - s.stopAt));
         s.stopAt = 0;
@@ -5756,9 +5757,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       rtGreet();
       robotStatus("");
       s.ping = setInterval(async () => {
+        if (LRT.S !== s) { clearInterval(s.ping); rtCall({ action: "stop", sid: s.sid, reason: "orpheline" }, true).catch(() => {}); return; }
         try { const r = await rtCall({ action: "ping", sid: s.sid }); if (r.stop && LRT.S === s) rtStop(r.reason === "durée maximale" ? "pause" : r.reason); } catch {}
       }, 15e3);
       s.limit = setTimeout(() => { if (LRT.S === s) rtStop("pause"); }, ((d.maxSec || 300) + 5) * 1e3);
+      setTimeout(() => { s.ready = true; }, 8000);
     } catch (e) {
       const m = e && e.name === "NotAllowedError" ? micHelp() : (e && e.message) || String(e);
       rtStop("erreur"); robotStatus("😕 " + m);
@@ -5778,6 +5781,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (LRT.waking) return;
     LRT.waking = true; rtPrime();
     LRT.click = performance.now();
+    robotStatus("Je me réveille…");
     try {
       await faceFirst();
       const p = currentProfile();
@@ -5936,11 +5940,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   async function faceFirst() {   // au réveil : qui est devant Léo ?
     if (!faceOn() || !Object.keys(facesAll()).length) return;
+    if (!window.faceapi || !FACE.loaded) { faceLoad().then(() => { FACE.loaded = true; }).catch(() => {}); return; }   // v88 : jamais d'attente au réveil
     try {
-      robotStatus("Je regarde qui est là…");
-      await faceLoad();
       const v = await camOpen();
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 3; i++) {
         const r = await faceRead(v);
         if (r) { faceGaze(r, v); const id = faceMatch(r.descriptor); if (id) { whoSwitch(id); return; } }
         await fSleep(200);
