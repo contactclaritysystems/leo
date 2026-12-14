@@ -656,7 +656,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v90 (nouvelle voix + visages + mémoire)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v91 (nouvelle voix + visages + mémoire + « Salut Léo »)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -802,6 +802,7 @@
             <option value="echo">Echo : garçon, calme</option>
           </select></label>
           <label>Ville pour la météo <input type="text" id="rtCity" autocomplete="off"></label>
+          <label class="row"><input type="checkbox" id="slChk"> 👂 Réveil « Salut Léo » 100 % local : l’iPad écoute lui-même, rien n’est envoyé sur Internet avant le réveil (ex. « Salut Léo, quelle heure est-il ? »)</label>
           <label class="row"><input type="checkbox" id="rtEarChk"> Toujours à l’écoute (ANCIEN système) : dis « Léo… » sans toucher l’écran</label>
           <p class="note">⚠️ Désactivé par défaut : pour reconnaître « Léo », ce système envoie chaque phrase entendue près de l’iPad à OpenAI (via notre serveur), même avant le réveil. Une détection 100 % locale (« Salut Léo ») est en préparation. Sur iPad, Apple exige de toute façon UN toucher après chaque ouverture de la page.</p>
         </div>
@@ -4947,6 +4948,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function robotState() {
     const now = Date.now();
     if (LRT && LRT.active) return LRT.face;   // v81 : nouvelle voix
+    if (LRT && (LRT.waking || (LRT.eyes || 0) > now)) return "listening";   // v91 : yeux ouverts dès « Salut Léo » / le toucher
     if (R.recording || document.activeElement === rob("robotInput")) return "listening";
     if (speakingNow()) {
       R.awaitingVoice = 0;
@@ -5539,6 +5541,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       robotStatus(p ? CAN_RECORD ? (rtOn() ? "Touche mon visage pour me parler !" : "Appuie sur 🎤 pour me parler !") : micHelp() : "");
       if (!CAN_RECORD) showKeyboardFallback();
       if (hfWanted() && !HF.on) hfAutoStart();
+      slStart();   // v91
       warmFunctions();
       if (!p) openWho();
       R.lastActivity = Date.now();
@@ -5549,6 +5552,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       requestAnimationFrame(robotFrame);
     } else {
       if (LRT && LRT.active) rtStop("mode robot fermé");   // v81
+      slStop();   // v91
       if (R.recording) stopListening(true);
       if (HF.on) {
         HF.on = false;
@@ -5767,6 +5771,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   function rtGreet() {
     const s = LRT.S; if (!s || !s.dcOpen || !s.greeting || s.greeted) return;
+    if (SL && SL.firstP && !s.firstText) {   // v91 : « Salut Léo, quelle heure est-il ? » → on attend la suite déchiffrée sur l'iPad (1,5 s max)
+      const p = SL.firstP; SL.firstP = null; s.greeted = true;
+      Promise.race([p, new Promise((r) => setTimeout(() => r(""), 1500))]).then((rest) => {
+        if (LRT.S !== s) return;
+        s.log.wakeRest = rest || "";
+        if (rest && rest.length >= 3) { s.firstText = "Salut Léo, " + rest; rtLine(s, "PERSONNE", s.firstText + " (phrase de réveil, comprise sur l'iPad)"); if (s.mem && s.mem.on) s.mem.pend.push(s.firstText); }
+        s.greeted = false; rtGreet();
+      });
+      return;
+    }
     s.greeted = true; s.greetPending = true;
     if (s.firstText) {   // v89 : on a dit « Salut Léo, ça va ? » → Léo répond directement à cette phrase
       rtSend({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: s.firstText }] } });
@@ -5838,6 +5852,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   async function rtWake(first) {
     if (LRT.waking) return;
     if (HF.on) { HF.on = false; hfReset(); if (!MT.open) micStop(); }   // v89 : l'oreille « Léo » laisse la place
+    slStop();   // v91 : l'oreille locale aussi
     LRT.waking = true; rtPrime();
     LRT.click = performance.now();
     robotStatus("Je me réveille…");
@@ -5846,7 +5861,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const p = currentProfile();
       if (!p) { camClose(); openWho(); return; }
       await rtStart(p, first);
-      if (LRT.active) faceWatch(); else { camClose(); rtEarRearm(); }
+      if (LRT.active) faceWatch(); else { camClose(); rtEarRearm(); slRearm(); }
     } finally { LRT.waking = false; }
   }
   function rtStop(reason) {
@@ -5865,6 +5880,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     R.lastActivity = Date.now();
     robotStatus(reason === "pause" ? "Je fais une petite pause. Touche mon visage pour me réveiller !" : "Touche mon visage pour me parler !");
     rtEarRearm();   // v89 : l'oreille « Léo » se rallume
+    slRearm();      // v91 : l'oreille locale « Salut Léo » se rallume
   }
   function rtEarRearm() {
     setTimeout(() => {
@@ -5875,7 +5891,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   // ---------- v87 : rapport de conversation (gardé sur cet iPad seulement, les 5 derniers) ----------
   const RT_REP_KEY = "leo_rt_reports_v87";
   function rtLogNew(p) {
-    const l = { click: LRT.click || performance.now(), start: new Date(), who: p ? p.name + " (" + (p.age || "?") + " ans)" : "?", from: LRT.switchFrom || "", open: null, lat: [], cut: 0, ignored: 0, silent: 0, tools: [], lines: [], memLat: [], mem: null, memSent: 0 };
+    const l = { click: LRT.click || performance.now(), start: new Date(), who: p ? p.name + " (" + (p.age || "?") + " ans)" : "?", from: LRT.switchFrom || "", open: null, lat: [], cut: 0, ignored: 0, silent: 0, tools: [], lines: [], memLat: [], mem: null, memSent: 0, wake: (SL && SL.wakeInfo && Date.now() - SL.wakeInfo.at < 15000) ? SL.wakeInfo : null, wakeRest: null };
+    if (SL) SL.wakeInfo = null;
     LRT.click = 0; LRT.switchFrom = "";
     return l;
   }
@@ -5889,7 +5906,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const q = (a, p) => { if (!a.length) return "–"; const b = a.slice().sort((x, y) => x - y); return (b[Math.min(b.length - 1, Math.floor(p * b.length))] / 1000).toFixed(2) + " s"; };
     const words = l.lines.filter((x) => / LÉO : /.test(x)).map((x) => x.split(" : ")[1].split(/\s+/).length);
     const dur = Math.round((performance.now() - l.click) / 1000);
-    const txt = ["=== LÉO v90 — rapport de conversation ===",
+    const txt = ["=== LÉO v91 — rapport de conversation ===",
       "Date : " + l.start.toLocaleString("fr-FR"),
       "Personne : " + l.who + (l.from ? " (nouvelle session après changement : " + l.from + " → " + l.who + ")" : ""),
       "Voix : " + rtVoice() + " · durée : " + Math.floor(dur / 60) + " min " + (dur % 60) + " s · fin : " + (reason || "?"),
@@ -5898,6 +5915,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
+      "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
       "", "--- Conversation (texte) ---"].concat(l.lines).join("\n");
     const all = readJSON(RT_REP_KEY, []).filter((r) => Date.now() - (r.at || 0) < 7 * 864e5);   // v90 : texte gardé 7 jours maximum
@@ -5932,6 +5950,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   (() => {   // réglages dans l'Espace parent (onglet Voix)
     const c = document.getElementById("rtOnChk"), v = document.getElementById("rtCity"), vo = document.getElementById("rtVoice");
     if (vo) { vo.value = rtVoice(); vo.onchange = () => { try { localStorage.setItem("leo_rt_voice", vo.value); } catch {} }; }   // prise en compte au prochain réveil
+    const slc = document.getElementById("slChk");   // v91
+    if (slc) { slc.checked = slOn(); slc.onchange = () => { try { localStorage.setItem("leo_salut_leo_v91", slc.checked ? "1" : "0"); } catch {} if (!slc.checked) slStop(); }; }
     const ear = document.getElementById("rtEarChk");
     if (ear) { ear.checked = rtEar(); ear.onchange = () => { try { localStorage.setItem("leo_rt_ear_v90", ear.checked ? "1" : "0"); } catch {} if (!ear.checked && HF.on) hfDisable(); else if (ear.checked) { try { localStorage.setItem(HF_KEY, "1"); } catch {} rtEarRearm(); } }; }
     if (c) { c.checked = rtOn(); c.onchange = () => { try { localStorage.setItem("leo_rt_on_v81", c.checked ? "1" : "0"); } catch {} if (!c.checked && LRT.active) rtStop("voix désactivée"); }; }
@@ -6127,6 +6147,127 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     document.querySelectorAll('#settingsDialog .tab[data-tab="souvenirs"]').forEach((t) => t.addEventListener("click", memRefresh));
   })();
   /* ================= fin v89 mémoire ================= */
+
+  /* ================= v91 : RÉVEIL LOCAL « SALUT LÉO » (Vosk, 100 % sur l'iPad) =================
+     Écoute permanente SUR L'IPAD : aucun son n'est envoyé sur Internet avant le réveil.
+     Moteur : vosk.js + modèle français (40 Mo, gardé sur l'iPad après le 1er téléchargement), mode « grammaire ».
+     Dès que « Salut Léo » est reconnu : Léo ouvre les yeux tout de suite, se connecte, et la suite de la phrase
+     (« …quelle heure est-il ? ») est déchiffrée sur l'iPad à partir des dernières secondes gardées en mémoire vive. */
+  var SL_BASE = new URL("test-reveil/", location.href).href;   // var : utilisable même si le mode robot s'ouvre avant cette ligne
+  var SL_MODEL = SL_BASE + "vosk-model-small-fr-0.22.tar.gz", SL_CACHE = "leo-reveil-modele-v1";   // même cache que la page de test
+  var SL_RE = /\bsalut\s+l[ée]o\b/;
+  var SL = { model: null, loading: null, ctx: null, stream: null, src: null, node: null, rec: null, on: false, ring: [],
+    voiced: false, voiceStart: 0, lastVoiceEnd: 0, noise: 0.004, lastWake: 0, firstP: null, info: null, err: "" };
+  function slOn() { try { return localStorage.getItem("leo_salut_leo_v91") !== "0"; } catch { return true; } }   // activé par défaut
+  function slLoadLib() {
+    if (window.Vosk) return Promise.resolve();
+    return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = SL_BASE + "vosk.js"; s.onload = ok; s.onerror = () => ko(Error("vosk.js introuvable")); document.head.append(s); });
+  }
+  async function slModel() {
+    if (SL.model) return SL.model;
+    if (SL.loading) return SL.loading;
+    SL.loading = (async () => {
+      await slLoadLib();
+      const cache = await caches.open(SL_CACHE);
+      let res = await cache.match(SL_MODEL);
+      if (!res) {
+        robotStatus("Je télécharge mes oreilles (une seule fois, 40 Mo)…");
+        const r = await fetch(SL_MODEL); if (!r.ok) throw Error("modèle introuvable (" + r.status + ")");
+        await cache.put(SL_MODEL, r.clone()); res = await cache.match(SL_MODEL) || r;
+      }
+      const t0 = performance.now();
+      SL.model = await Vosk.createModel(URL.createObjectURL(await res.blob()));
+      SL.info = { loadMs: Math.round(performance.now() - t0) };
+      return SL.model;
+    })();
+    try { return await SL.loading; } catch (e) { SL.loading = null; throw e; }
+  }
+  function slRecognizer() {
+    if (SL.rec) { try { SL.rec.remove(); } catch {} }
+    const rec = new SL.model.KaldiRecognizer(SL.ctx.sampleRate, JSON.stringify(["salut léo", "salut", "léo", "bonjour", "[unk]"]));
+    rec.setWords(true);
+    rec.on("result", (m) => {
+      const r = m.result || {}, t = r.text || "";
+      if (!t || !SL_RE.test(t)) return;
+      const w = (r.result || []).filter((x) => /^(salut|l[ée]o)$/.test(x.word));
+      const c = w.length ? Math.min(...w.map((x) => x.conf)) : 0;
+      if (c >= 0.6) slWake(c);
+    });
+    SL.rec = rec;
+  }
+  async function slStart() {   // à appeler après un toucher (Apple) ; ensuite il se relance tout seul
+    if (!SL) return false;
+    if (!slOn() || !rtOn() || SL.on || LRT.active || LRT.waking || document.hidden || !R.on) return false;
+    try {
+      await slModel();
+      if (!SL.ctx) SL.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (SL.ctx.state !== "running") await SL.ctx.resume();
+      if (SL.ctx.state !== "running") { hfAskTap("Touche l’écran une fois pour que je puisse t’entendre."); return false; }
+      SL.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      if (LRT.active || LRT.waking) { slStop(); return false; }
+      slRecognizer();
+      SL.src = SL.ctx.createMediaStreamSource(SL.stream);
+      SL.node = SL.ctx.createScriptProcessor(2048, 1, 1);
+      SL.node.onaudioprocess = (ev) => {
+        if (!SL.on) return;
+        const t = performance.now(), d = ev.inputBuffer.getChannelData(0);
+        let e = 0; for (let i = 0; i < d.length; i += 4) e += d[i] * d[i]; const rms = Math.sqrt(e / (d.length / 4));
+        if (!SL.voiced) SL.noise = SL.noise * 0.98 + rms * 0.02;
+        const v = rms > Math.max(0.01, SL.noise * 3);
+        if (v && !SL.voiced) { SL.voiced = true; SL.voiceStart = t; } else if (!v && SL.voiced) { SL.voiced = false; SL.lastVoiceEnd = t; }
+        SL.ring.push({ t, d: new Float32Array(d) }); while (SL.ring.length && t - SL.ring[0].t > 6000) SL.ring.shift();   // 6 s en mémoire vive seulement
+        try { SL.rec.acceptWaveform(ev.inputBuffer); } catch {}
+      };
+      SL.src.connect(SL.node); SL.node.connect(SL.ctx.destination);
+      SL.on = true; SL.err = "";
+      rob("hfTap").classList.remove("show");
+      robotStatus("👂 Dis « Salut Léo » ou touche mon visage !");
+      return true;
+    } catch (e) {
+      SL.err = e.message || String(e); slStop();
+      robotStatus("Touche mon visage pour me parler ! (réveil « Salut Léo » indisponible : " + SL.err + ")");
+      return false;
+    }
+  }
+  function slStop() {
+    if (!SL) return;
+    SL.on = false; SL.ring = []; SL.voiced = false;
+    try { SL.node && SL.node.disconnect(); } catch {} try { SL.src && SL.src.disconnect(); } catch {}
+    try { SL.stream && SL.stream.getTracks().forEach((t) => t.stop()); } catch {}
+    SL.node = SL.src = SL.stream = null;
+  }
+  function slWake(conf) {
+    const now = performance.now(); if (now - SL.lastWake < 2500 || LRT.active || LRT.waking) return; SL.lastWake = now;
+    const delay = SL.voiced ? 0 : Math.max(0, Math.round(now - SL.lastVoiceEnd));
+    const from = (SL.voiceStart || now) - 400, clip = SL.ring.filter((b) => b.t >= from).map((b) => b.d);
+    SL.firstP = slRest(clip);                    // la suite de la phrase, déchiffrée sur l'iPad pendant la connexion
+    SL.wakeInfo = { delay, conf: +conf.toFixed(2), at: Date.now() };
+    slStop();                                    // le micro passe à la conversation
+    LRT.eyes = Date.now() + 4000;                // v91 : les yeux s'ouvrent TOUT DE SUITE
+    rtWake();
+  }
+  function slRest(clip) {   // phrase complète, sans grammaire, uniquement sur le son déjà gardé (jamais envoyé)
+    return new Promise((done) => {
+      if (!clip.length || !SL.model) return done("");
+      let rec; const fin = (txt) => { try { rec && rec.remove(); } catch {} done(txt); };
+      try {
+        rec = new SL.model.KaldiRecognizer(SL.ctx.sampleRate);
+        rec.on("result", (m) => { const t = (m.result && m.result.text) || ""; const i = t.search(/l[ée]o\b/); fin(i >= 0 ? t.slice(i).replace(/^l[ée]o\b\s*/, "").trim() : ""); });
+        for (const d of clip) { const b = SL.ctx.createBuffer(1, d.length, SL.ctx.sampleRate); b.copyToChannel(d, 0); rec.acceptWaveform(b); }
+        rec.retrieveFinalResult();
+        setTimeout(() => fin(""), 2500);
+      } catch { fin(""); }
+    });
+  }
+  function slRearm() {
+    if (!SL) return;
+    setTimeout(() => { if (slOn() && rtOn() && R.on && !document.hidden && !LRT.active && !LRT.waking && !SL.on) slStart(); }, 700);
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) slStop(); else slRearm(); });
+  // le 1er toucher après l'ouverture de la page débloque le micro et le son (règle d'Apple)
+  document.addEventListener("pointerdown", () => { if (slOn() && rtOn() && R.on && !SL.on && !LRT.active && !LRT.waking) { rtPrime(); slStart(); } }, true);
+  setTimeout(() => { if (R.on) slStart(); }, 1500);   // à l'ouverture : on essaie (marche si Safari l'autorise déjà)
+  /* ================= fin v91 réveil local ================= */
   /* ================= fin v81 ================= */
 
   /* ================= v83 : Léo reconnaît les visages — 100 % sur l'iPad =================
