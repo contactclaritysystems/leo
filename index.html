@@ -656,12 +656,13 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v88 (nouvelle voix + visages)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v90 (nouvelle voix + visages + mémoire)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
         <button type="button" class="tab" data-tab="regles">🛡️ Règles</button>
         <button type="button" class="tab" data-tab="voix">🔊 Voix</button>
+        <button type="button" class="tab" data-tab="souvenirs">🧠 Souvenirs</button>
       </div>
     </div>
     <div class="sheet-body" id="sheetBody">
@@ -761,6 +762,34 @@
         </div>
       </section>
 
+      <section data-pane="souvenirs">
+        <div class="card">
+          <h3>🧠 Mémoire permanente de Léo</h3>
+          <p class="note">Léo retient l’essentiel de ce que chacun lui raconte, les événements à venir et sa propre histoire. Jamais le son, jamais le texte complet des conversations : seulement des souvenirs courts, que tu peux lire, corriger, confirmer ou effacer ici.</p>
+          <p id="memState" class="note"></p>
+          <button type="button" id="memPair" class="small-btn">🔗 Activer la mémoire sur cet iPad</button>
+          <label class="row" id="memOnRow"><input type="checkbox" id="memOnChk"> Léo mémorise les conversations (toute la famille)</label>
+        </div>
+        <div class="card" id="memBox" hidden>
+          <label>Souvenirs de <select id="memWho"></select></label>
+          <label class="row" id="memPersonRow"><input type="checkbox" id="memPersonChk"> Léo mémorise pour cette personne</label>
+          <label class="row" id="memProtRow"><input type="checkbox" id="memProtChk"> Profil protégé : Léo n’utilise ses souvenirs personnels que pendant 2 h après la saisie du code parent (conseillé pour les adultes)</label>
+          <div id="memList"></div>
+          <h4 style="margin:14px 0 6px">➕ Ajouter un souvenir (confirmé par toi)</h4>
+          <input type="text" id="memNew" maxlength="200" autocomplete="off" placeholder="ex. : fait du foot le mercredi, poste attaquant">
+          <button type="button" id="memAdd" class="small-btn">Ajouter</button>
+          <div id="memChunks"></div>
+          <p style="margin-top:14px">
+            <button type="button" id="memImport" class="small-btn grey">📥 Importer l’ancienne mémoire de Léo</button>
+            <button type="button" id="memWipe" class="small-btn grey">🗑️ Tout effacer pour cette personne</button>
+            <button type="button" id="memLock" class="small-btn grey">🔒 Verrouiller les profils protégés maintenant</button>
+            <button type="button" id="memRevoke" class="small-btn grey">🔌 Déconnecter les autres appareils</button>
+          </p>
+          <p id="memStats" class="note"></p>
+        </div>
+        <p id="memMsg" class="note"></p>
+      </section>
+
       <section data-pane="voix">
         <div class="card">
           <h3>🆕 Nouvelle voix de Léo (temps réel)</h3>
@@ -773,10 +802,12 @@
             <option value="echo">Echo : garçon, calme</option>
           </select></label>
           <label>Ville pour la météo <input type="text" id="rtCity" autocomplete="off"></label>
+          <label class="row"><input type="checkbox" id="rtEarChk"> Toujours à l’écoute (ANCIEN système) : dis « Léo… » sans toucher l’écran</label>
+          <p class="note">⚠️ Désactivé par défaut : pour reconnaître « Léo », ce système envoie chaque phrase entendue près de l’iPad à OpenAI (via notre serveur), même avant le réveil. Une détection 100 % locale (« Salut Léo ») est en préparation. Sur iPad, Apple exige de toute façon UN toucher après chaque ouverture de la page.</p>
         </div>
         <div class="card">
           <h3>📋 Rapports de conversation (nouvelle voix)</h3>
-          <p class="note">Les 5 dernières conversations du mode robot, avec les mesures et le texte de ce qui a été dit (jamais le son). Gardés seulement sur cet iPad.</p>
+          <p class="note">Les 5 dernières conversations du mode robot, avec les mesures et le texte de ce qui a été dit (jamais le son). Gardés seulement sur cet iPad, 7 jours maximum.</p>
           <div id="rtRepList"></div>
           <button type="button" id="rtRepWipe" class="small-btn grey">🗑️ Effacer les rapports</button> <span id="rtRepMsg" class="note"></span>
         </div>
@@ -4317,6 +4348,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     }
     $("pinDialog").close();
     pinOk = true;
+    if (memToken()) memCall({ action: "unlock", pin: settings.pin }).catch(() => {});   // v90 : profils protégés lisibles 2 h
     openSettings();
   });
   $("pinCancel").addEventListener("click", () => $("pinDialog").close());
@@ -4424,6 +4456,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     settings.strict = $("strictInput").checked;
     settings.intime = $("intimeSelect").value;
     settings.magie = $("magieSelect").value;
+    if (settings.pin && pin !== settings.pin && memToken()) memCall({ action: "set_pin", pin: settings.pin, newPin: pin }).catch(() => {});   // v89
     settings.pin = pin;
     settings.voiceURI = $("voiceSelect").value;
     settings.voiceMode = $("voiceMode").value;
@@ -4510,6 +4543,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (busy || !p || !confirm("Supprimer le profil de " + p.name + ", sa mémoire, son bilan et ses conversations ?")) return;
     profiles = profiles.filter((x) => x.id !== p.id);
     saveJSON(PROFILES_KEY, profiles);
+    if (memToken()) memCall({ action: "wipe_person", person: p.id, pin: settings.pin }).catch(() => {});   // v89 : ses souvenirs aussi
+    memLocalWipe(p);   // v90 : et le texte gardé sur l'iPad
     [historyKey, memoryKey, testsKey, statsKey, alertsKey, topicsKey, unsumKey, sessionsKey].forEach((k) => removeKey(k(p.id)));
     $("settingsDialog").close();
     chooseProfile(null);
@@ -5540,6 +5575,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   const RT_VOICES = ["cedar", "ash", "verse", "echo"];
   function rtVoice() { try { const v = localStorage.getItem("leo_rt_voice"); return RT_VOICES.includes(v) ? v : "cedar"; } catch { return "cedar"; } }
   function rtOn() { try { return localStorage.getItem("leo_rt_on_v81") !== "0"; } catch { return true; } }
+  function rtEar() { try { return localStorage.getItem("leo_rt_ear_v90") === "1"; } catch { return false; } }   // v90 : DÉSACTIVÉ par défaut (ancien système : envoie les sons à OpenAI)
   async function rtCall(body, keepalive) {
     const r = await fetch(RT_FN, {
       method: "POST", keepalive: !!keepalive,
@@ -5590,16 +5626,28 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (a.quand === "maintenant" || !a.quand) j.maintenant = { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: rtWMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) };
       return j;
     }
+    if (name === "se_souvenir" || name === "retenir") {   // v89 : mémoire (fonction leo-memory)
+      const s = LRT.S, pid = s && s.mem && s.mem.pid;
+      if (!pid || !memToken()) return { souvenirs: [], consigne: "Tu ne trouves rien : dis simplement que tu ne t'en souviens pas." };
+      if (name === "se_souvenir") {
+        const d = await memCall({ action: "search", person: pid, question: String(a.question || "").slice(0, 200) });
+        return { souvenirs: d.souvenirs || [], conversations: d.conversations || [], consigne: d.consigne };
+      }
+      const d = await memCall({ action: "remember", person: pid, fait: String(a.fait || "").slice(0, 200), pour: a.pour === "famille" ? "famille" : "moi" });
+      return { ok: !!d.ok, consigne: d.consigne || d.note || "Dis juste « C'est noté ! »." };
+    }
     throw Error("outil inconnu : " + name);
   }
   function rtStartTool(id, name, args) {
     const s = LRT.S; if (!s || !id || s.tools[id] || name === "se_taire") return;
+    if (name === "se_souvenir") s.memT0 = performance.now();   // v89 : mesure recherche → voix
     s.tools[id] = rtTool(name, args).catch((e) => ({ erreur: (e && e.message) || String(e), consigne: "Dis simplement que tu n'arrives pas à avoir l'info pour l'instant." }));
   }
   async function rtFinishTools(calls) {
     const s = LRT.S;
     // v86 : « se_taire » = la phrase n'était pas pour Léo (on se parle entre nous) → il ne dit rien
     const silent = calls.filter((c) => c.name === "se_taire");
+    if (silent.length && s.mem) { s.mem.pend = []; s.mem.dropUntil = performance.now() + 1500; }   // v89 : ce qui n'était pas pour Léo n'est jamais mémorisé (même si son texte arrive juste après)
     silent.forEach((c) => { let why = "pas pour lui"; try { why = JSON.parse(c.arguments || "{}").raison || why; } catch {} s.log.silent++; rtLine(s, "info", "Léo se tait (" + why + ")"); });
     silent.forEach((c) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: '{"ok":true}' } }));
     calls = calls.filter((c) => c.name !== "se_taire");
@@ -5667,7 +5715,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           else if (w.length <= 2) rtIgnore(B);
           else { rtConfirm(B); rtReply(); }
         }
-        if (tx && !s.blips.has(ev.item_id)) { rob("robotHeard").textContent = "« " + tx + " »"; rtLine(s, "PERSONNE", tx); }
+        if (tx && !s.blips.has(ev.item_id)) { rob("robotHeard").textContent = "« " + tx + " »"; rtLine(s, "PERSONNE", tx); if (s.mem && s.mem.on && !(performance.now() < (s.mem.dropUntil || 0))) s.mem.pend.push(tx); }
         break;
       }
       case "response.created":
@@ -5680,6 +5728,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         break;
       case "output_audio_buffer.started":
         s.leoSpeaking = true; s.aStart = performance.now(); LRT.face = "speaking"; R.lastActivity = Date.now(); s.ready = true;
+        if (s.memT0) { s.log.memLat.push(Math.round(s.aStart - s.memT0)); s.memT0 = 0; }   // v89
         if (s.log.open == null) s.log.open = Math.round(s.aStart - s.log.click);   // v87 : du toucher au 1er son
         else if (s.stopAt) s.log.lat.push(Math.round(s.aStart - s.stopAt));
         s.stopAt = 0;
@@ -5693,7 +5742,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         break;
       case "response.output_audio_transcript.done": {
         const tx = String(ev.transcript || "").trim();
-        if (tx) { s.lastLeo = tx; rob("robotSub").textContent = tx; rtLine(s, "LÉO", tx); }
+        if (tx) { s.lastLeo = tx; rob("robotSub").textContent = tx; rtLine(s, "LÉO", tx); memTurn(s, tx); }
         break;
       }
       case "response.function_call_arguments.done":
@@ -5719,14 +5768,19 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function rtGreet() {
     const s = LRT.S; if (!s || !s.dcOpen || !s.greeting || s.greeted) return;
     s.greeted = true; s.greetPending = true;
+    if (s.firstText) {   // v89 : on a dit « Salut Léo, ça va ? » → Léo répond directement à cette phrase
+      rtSend({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: s.firstText }] } });
+      rtSend({ type: "response.create" });
+      return;
+    }
     rtSend({ type: "response.create", response: { instructions: s.greeting } });
   }
-  async function rtStart(p) {
+  async function rtStart(p, first) {
     if (LRT.active) return;
     if (!settings.email || !settings.emailPass) { robotStatus("Confirme d'abord ton adresse mail dans l'Espace parent."); return; }
     if (HF.on) { HF.on = false; hfReset(); if (!MT.open) micStop(); }
     if (speakingNow()) stopSpeaking();
-    const s = LRT.S = { log: rtLogNew(currentProfile()), pc: null, dc: null, mic: null, audio: null, ac: null, an: null, sawSound: false, B: null, blips: new Set(), tools: {}, respActive: false, leoSpeaking: false, text: "", lastLeo: "" };
+    const s = LRT.S = { firstText: typeof first === "string" ? first.trim().slice(0, 300) : "", mem: { on: false, pid: p.id, pend: [], buf: [], n: 0, seq: 0, last: Date.now() }, log: rtLogNew(currentProfile()), pc: null, dc: null, mic: null, audio: null, ac: null, an: null, sawSound: false, B: null, blips: new Set(), tools: {}, respActive: false, leoSpeaking: false, text: "", lastLeo: "" };
     LRT.active = true; LRT.face = "thinking";
     rob("robotMic").classList.add("on");
     rob("robotSub").replaceChildren(); rob("robotHeard").textContent = "";
@@ -5750,9 +5804,13 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       const age = Number(p.age) || 9;
-      const d = await rtCall({ action: "start", sdp: offer.sdp, voice: rtVoice(), eagerness: "auto", maxSec: 900, profileKind: age >= 16 ? "adult" : "child", profileName: p.name, profileAge: age });
+      const d = await rtCall({ action: "start", sdp: offer.sdp, voice: rtVoice(), eagerness: "auto", maxSec: 900, profileKind: age >= 16 ? "adult" : "child", profileName: p.name, profileAge: age, memToken: memToken(), personId: p.id });
       if (LRT.S !== s) { rtCall({ action: "stop", sid: d.sid, reason: "annulé" }, true).catch(() => {}); return; }
       s.sid = d.sid; s.greeting = d.greeting;
+      s.log.mem = d.memory || null; s.mem.on = !!(d.memory && d.memory.on);   // v89
+      if (s.firstText) rtLine(s, "PERSONNE", s.firstText + " (phrase de réveil)");
+      if (s.firstText && s.mem.on) s.mem.pend.push(s.firstText);
+      setTimeout(memDrain, 4000);
       await pc.setRemoteDescription({ type: "answer", sdp: d.sdp });
       rtGreet();
       robotStatus("");
@@ -5777,8 +5835,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     LRT.switchFrom = from;
     rtWake();
   }
-  async function rtWake() {
+  async function rtWake(first) {
     if (LRT.waking) return;
+    if (HF.on) { HF.on = false; hfReset(); if (!MT.open) micStop(); }   // v89 : l'oreille « Léo » laisse la place
     LRT.waking = true; rtPrime();
     LRT.click = performance.now();
     robotStatus("Je me réveille…");
@@ -5786,13 +5845,14 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       await faceFirst();
       const p = currentProfile();
       if (!p) { camClose(); openWho(); return; }
-      await rtStart(p);
-      if (LRT.active) faceWatch(); else camClose();
+      await rtStart(p, first);
+      if (LRT.active) faceWatch(); else { camClose(); rtEarRearm(); }
     } finally { LRT.waking = false; }
   }
   function rtStop(reason) {
     const s = LRT.S; if (!s) return;
     LRT.S = null; LRT.active = false; LRT.face = "listening";
+    try { memFlush(s, true); } catch {}   // v89 : dernier morceau à mémoriser (envoyé même si la page se ferme)
     try { rtLogSave(s, reason); } catch {}
     clearInterval(s.ping); clearTimeout(s.limit); clearTimeout(s.replyTimer);
     try { s.dc && s.dc.close(); } catch {}
@@ -5804,11 +5864,18 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     rob("robotMic").classList.remove("on");
     R.lastActivity = Date.now();
     robotStatus(reason === "pause" ? "Je fais une petite pause. Touche mon visage pour me réveiller !" : "Touche mon visage pour me parler !");
+    rtEarRearm();   // v89 : l'oreille « Léo » se rallume
+  }
+  function rtEarRearm() {
+    setTimeout(() => {
+      if (!R.on || document.hidden || LRT.active || LRT.waking || HF.on || !hfWanted()) return;
+      hfAutoStart();
+    }, 700);
   }
   // ---------- v87 : rapport de conversation (gardé sur cet iPad seulement, les 5 derniers) ----------
   const RT_REP_KEY = "leo_rt_reports_v87";
   function rtLogNew(p) {
-    const l = { click: LRT.click || performance.now(), start: new Date(), who: p ? p.name + " (" + (p.age || "?") + " ans)" : "?", from: LRT.switchFrom || "", open: null, lat: [], cut: 0, ignored: 0, silent: 0, tools: [], lines: [] };
+    const l = { click: LRT.click || performance.now(), start: new Date(), who: p ? p.name + " (" + (p.age || "?") + " ans)" : "?", from: LRT.switchFrom || "", open: null, lat: [], cut: 0, ignored: 0, silent: 0, tools: [], lines: [], memLat: [], mem: null, memSent: 0 };
     LRT.click = 0; LRT.switchFrom = "";
     return l;
   }
@@ -5822,7 +5889,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const q = (a, p) => { if (!a.length) return "–"; const b = a.slice().sort((x, y) => x - y); return (b[Math.min(b.length - 1, Math.floor(p * b.length))] / 1000).toFixed(2) + " s"; };
     const words = l.lines.filter((x) => / LÉO : /.test(x)).map((x) => x.split(" : ")[1].split(/\s+/).length);
     const dur = Math.round((performance.now() - l.click) / 1000);
-    const txt = ["=== LÉO v87 — rapport de conversation ===",
+    const txt = ["=== LÉO v90 — rapport de conversation ===",
       "Date : " + l.start.toLocaleString("fr-FR"),
       "Personne : " + l.who + (l.from ? " (nouvelle session après changement : " + l.from + " → " + l.who + ")" : ""),
       "Voix : " + rtVoice() + " · durée : " + Math.floor(dur / 60) + " min " + (dur % 60) + " s · fin : " + (reason || "?"),
@@ -5831,15 +5898,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
+      "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
       "", "--- Conversation (texte) ---"].concat(l.lines).join("\n");
-    const all = readJSON(RT_REP_KEY, []);
+    const all = readJSON(RT_REP_KEY, []).filter((r) => Date.now() - (r.at || 0) < 7 * 864e5);   // v90 : texte gardé 7 jours maximum
     all.push({ at: Date.now(), txt });
     saveJSON(RT_REP_KEY, all.slice(-5));
     rtRepList();
   }
   function rtRepList() {
     const box = document.getElementById("rtRepList"); if (!box) return;
-    const all = readJSON(RT_REP_KEY, []); box.replaceChildren();
+    const all = readJSON(RT_REP_KEY, []).filter((r) => Date.now() - (r.at || 0) < 7 * 864e5); box.replaceChildren();
     if (!all.length) { box.append(el("p", "note", "Aucun rapport pour l'instant : parle avec Léo en mode robot.")); return; }
     all.slice().reverse().forEach((r, i) => {
       const b = el("button", "small-btn grey", "📋 Copier " + (i === 0 ? "le dernier rapport" : "le rapport") + " — " + new Date(r.at).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }));
@@ -5864,9 +5932,201 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   (() => {   // réglages dans l'Espace parent (onglet Voix)
     const c = document.getElementById("rtOnChk"), v = document.getElementById("rtCity"), vo = document.getElementById("rtVoice");
     if (vo) { vo.value = rtVoice(); vo.onchange = () => { try { localStorage.setItem("leo_rt_voice", vo.value); } catch {} }; }   // prise en compte au prochain réveil
+    const ear = document.getElementById("rtEarChk");
+    if (ear) { ear.checked = rtEar(); ear.onchange = () => { try { localStorage.setItem("leo_rt_ear_v90", ear.checked ? "1" : "0"); } catch {} if (!ear.checked && HF.on) hfDisable(); else if (ear.checked) { try { localStorage.setItem(HF_KEY, "1"); } catch {} rtEarRearm(); } }; }
     if (c) { c.checked = rtOn(); c.onchange = () => { try { localStorage.setItem("leo_rt_on_v81", c.checked ? "1" : "0"); } catch {} if (!c.checked && LRT.active) rtStop("voix désactivée"); }; }
     if (v) { v.value = rtCity(); v.onchange = () => { try { localStorage.setItem("leo_rt_city", v.value.trim() || RT_CITY_DEF.name); } catch {} v.value = rtCity(); }; }
   })();
+
+  /* ================= v89 : MÉMOIRE PERMANENTE (fonction Supabase leo-memory) =================
+     Le « subconscient » : pendant la conversation, les échanges ADRESSÉS À LÉO (pas ceux où il s'est tu) sont envoyés
+     par petits morceaux (toutes les ~8 réponses ou ~3 min, puis à la fin) pour en extraire des souvenirs courts.
+     Chaque morceau a un identifiant unique et attend sur cet iPad jusqu'à confirmation du serveur : si Safari se ferme
+     ou si internet coupe, il repart au prochain lancement. Aucun son, et le texte n'est pas gardé par le serveur. */
+  const MEM_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-memory";
+  const MEM_TOK = "leo_mem_token_v89", MEM_Q = "leo_mem_queue_v89";
+  function memToken() { try { return localStorage.getItem(MEM_TOK) || ""; } catch { return ""; } }
+  async function memCall(body, keepalive) {
+    const r = await fetch(MEM_FN, {
+      method: "POST", keepalive: !!keepalive,
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY },
+      body: JSON.stringify(Object.assign({ token: memToken() }, body))
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) {
+      if (r.status === 401) { try { localStorage.removeItem(MEM_TOK); } catch {} }
+      const e = Error(d.error || "erreur " + r.status); e.status = r.status; e.busy = !!d.busy; throw e;
+    }
+    return d;
+  }
+  const memKind = (p) => (Number(p && p.age) || 9) >= 16 ? "adult" : "child";
+  const memProfile = (p) => ({ id: p.id, name: p.name, kind: memKind(p), age: Number(p.age) || null });
+  function memQueue() { const q = readJSON(MEM_Q, {}); return q && typeof q === "object" ? q : {}; }
+  function memPersist(s) {   // le morceau en cours est copié sur l'iPad à chaque réponse de Léo
+    const m = s.mem; if (!m || !m.on || !s.sid || !m.buf.length) return;
+    const q = memQueue(), p = profiles.find((x) => x.id === m.pid);
+    q[s.sid + "-" + m.seq] = { person: m.pid, profile: p ? memProfile(p) : null, turns: m.buf.slice(-60), at: Date.now(), open: true };
+    saveJSON(MEM_Q, q);
+  }
+  function memTurn(s, leoText) {
+    const m = s.mem; if (!m || !m.on) return;
+    if (!m.pend.length && !m.buf.length) return;   // salut de Léo tout seul : rien à apprendre
+    m.pend.forEach((t) => m.buf.push({ q: "P", t: String(t).slice(0, 400) }));
+    m.pend = [];
+    m.buf.push({ q: "L", t: String(leoText).slice(0, 400) });
+    m.n++;
+    memPersist(s);
+    if (m.n >= 8 || (Date.now() - m.last > 180e3 && m.n >= 2)) memFlush(s, false);
+  }
+  function memFlush(s, final) {
+    const m = s && s.mem; if (!m || !m.on || !s.sid || !m.buf.length) return;
+    const job = s.sid + "-" + m.seq, q = memQueue();
+    if (q[job]) { q[job].open = false; saveJSON(MEM_Q, q); }
+    m.buf = []; m.n = 0; m.seq++; m.last = Date.now();
+    if (s.log) s.log.memSent++;
+    memSend(job, final);
+  }
+  const memSending = new Set();
+  function memSend(job, keepalive) {
+    const it = memQueue()[job]; if (!it || memSending.has(job) || !memToken()) return;
+    memSending.add(job);
+    memCall({ action: "extract", job, person: it.person, profile: it.profile, turns: it.turns }, keepalive)
+      .then(() => { const q = memQueue(); delete q[job]; saveJSON(MEM_Q, q); })
+      .catch((e) => {   // erreur définitive (requête refusée) → on abandonne ; sinon (réseau, occupé) → on réessaiera
+        if (e && e.status >= 400 && e.status < 500 && !e.busy && e.status !== 429) { const q = memQueue(); delete q[job]; saveJSON(MEM_Q, q); }
+      })
+      .finally(() => memSending.delete(job));
+  }
+  function memDrain() {   // morceaux restés en attente (Safari fermé, coupure internet…)
+    if (!memToken()) return;
+    const q = memQueue(), cur = LRT.S && LRT.S.sid;
+    let changed = false;
+    for (const job of Object.keys(q)) {
+      if (Date.now() - (q[job].at || 0) > 2 * 864e5) { delete q[job]; changed = true; continue; }   // v90 : jamais plus de 48 h sur l'iPad
+      if (cur && job.startsWith(cur + "-") && q[job].open) continue;   // morceau en cours
+      if (q[job].open) { q[job].open = false; changed = true; }
+      memSend(job, false);
+    }
+    if (changed) saveJSON(MEM_Q, q);
+  }
+  setTimeout(memDrain, 8000);
+  function memLocalWipe(p) {   // v90 : effacement côté iPad (morceaux en attente + rapports de cette personne)
+    const q = memQueue(); Object.keys(q).forEach((k) => { if (q[k].person === p.id) delete q[k]; }); saveJSON(MEM_Q, q);
+    const reps = readJSON(RT_REP_KEY, []); saveJSON(RT_REP_KEY, (Array.isArray(reps) ? reps : []).filter((r) => !String(r.txt || "").includes("Personne : " + p.name + " (")));
+  }
+
+  // ---------- Espace parent › Souvenirs ----------
+  const MEM_STAT = { confirme: "✅ confirmé", declare: "💬 raconté", a_confirmer: "❔ à confirmer", contradictoire: "⚠️ contradictoire", obsolete: "🕓 plus vrai" };
+  const MEM_KIND = { fait: "fait", gout: "goût", ecole: "école", evenement: "événement", relation: "proche", histoire_leo: "histoire de Léo" };
+  const MEM_ORD = { a_confirmer: 0, contradictoire: 1, declare: 2, confirme: 3, obsolete: 4 };
+  const memMsg = (t) => { const e = document.getElementById("memMsg"); if (e) e.textContent = t || ""; };
+  async function memPar(body) { return memCall(Object.assign({ pin: settings.pin }, body)); }
+  function memWhoFill() {
+    const sel = document.getElementById("memWho"); if (!sel) return;
+    const keep = sel.value || (currentProfile() && currentProfile().id) || "";
+    sel.replaceChildren();
+    profiles.forEach((p) => { const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; sel.append(o); });
+    [["__famille__", "👨‍👩‍👦 Toute la famille"], ["__leo__", "🤖 Léo (son histoire)"]].forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.append(o); });
+    sel.value = [...sel.options].some((o) => o.value === keep) ? keep : (sel.options[0] && sel.options[0].value) || "";
+  }
+  async function memRefresh() {
+    const st = document.getElementById("memState"); if (!st) return;
+    const pair = document.getElementById("memPair"), box = document.getElementById("memBox"), onRow = document.getElementById("memOnRow");
+    memMsg("");
+    if (!memToken()) {
+      st.textContent = "La mémoire permanente n’est pas encore activée sur cet iPad.";
+      pair.hidden = false; box.hidden = true; onRow.hidden = true; return;
+    }
+    pair.hidden = true; box.hidden = false; onRow.hidden = false;
+    memWhoFill();
+    const who = document.getElementById("memWho").value;
+    st.textContent = "Chargement…";
+    let d;
+    try { d = await memPar({ action: "list", who }); } catch (e) { st.textContent = "😕 " + e.message; return; }
+    document.getElementById("memOnChk").checked = !!d.memoryEnabled;
+    st.textContent = d.memoryEnabled ? "✅ Mémoire active sur cet iPad." : "⏸️ Mémoire coupée : Léo n’apprend plus rien et n’utilise plus ses souvenirs.";
+    const per = (d.people || []).find((x) => x.id === who), pr = document.getElementById("memPersonRow");
+    pr.hidden = !profiles.some((p) => p.id === who);
+    document.getElementById("memPersonChk").checked = !per || per.memory_on !== false;
+    document.getElementById("memProtRow").hidden = pr.hidden;
+    document.getElementById("memProtChk").checked = !!(per && per.protected);
+    document.getElementById("memWipe").hidden = pr.hidden;
+    const list = document.getElementById("memList"); list.replaceChildren();
+    const mems = (d.memories || []).slice().sort((a, b) => (MEM_ORD[a.status] - MEM_ORD[b.status]) || (b.importance - a.importance));
+    if (!mems.length) list.append(el("p", "note", "Aucun souvenir pour l’instant."));
+    mems.forEach((m) => {
+      const row = el("div", "card"); row.style.cssText = "padding:8px 10px;margin:6px 0" + (m.status === "obsolete" ? ";opacity:.55" : "");
+      const t = el("div", null, m.content);
+      const info = el("div", "note", [MEM_STAT[m.status] || m.status, MEM_KIND[m.kind] || m.kind, m.event_date ? "📅 " + new Date(m.event_date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) : "", m.source === "parent" ? "écrit par toi" : m.source === "ancienne_memoire" ? "ancienne mémoire" : "", "depuis le " + new Date(m.created_at).toLocaleDateString("fr-FR")].filter(Boolean).join(" · "));
+      const bar = el("div"); bar.style.marginTop = "4px";
+      const btn = (label, fn) => { const b = el("button", "small-btn grey", label); b.type = "button"; b.style.marginRight = "6px"; b.onclick = async () => { try { await fn(); memRefresh(); } catch (e) { memMsg("😕 " + e.message); } }; bar.append(b); };
+      if (m.status !== "confirme") btn("✅ C’est vrai", () => memPar({ action: "edit", id: m.id, status: "confirme" }));
+      if (m.status !== "obsolete") btn("🕓 Plus vrai", () => memPar({ action: "edit", id: m.id, status: "obsolete" }));
+      btn("✏️ Corriger", async () => { const v = prompt("Corrige ce souvenir :", m.content); if (v && v.trim() && v.trim() !== m.content) await memPar({ action: "edit", id: m.id, content: v.trim(), status: "confirme" }); });
+      btn("🗑️ Effacer", async () => { if (confirm("Effacer définitivement ce souvenir ?\n« " + m.content + " »\n(les résumés de conversation qui en parlent seront effacés aussi)")) { const d = await memPar({ action: "delete", id: m.id }); memMsg("🗑️ Souvenir effacé" + (d.chunks ? " + " + d.chunks + " résumé(s) lié(s)." : ".")); } });
+      row.append(t, info, bar); list.append(row);
+    });
+    const ch = document.getElementById("memChunks"); ch.replaceChildren();
+    if ((d.chunks || []).length) {
+      ch.append(el("h4", null, "💬 Résumés des dernières conversations"));
+      d.chunks.forEach((c) => {
+        const r = el("div", "note", new Date(c.created_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " — " + c.summary + " ");
+        const b = el("button", "small-btn grey", "🗑️"); b.type = "button";
+        b.onclick = async () => { if (!confirm("Effacer ce résumé ?")) return; try { await memPar({ action: "delete_chunk", id: c.id }); memRefresh(); } catch (e) { memMsg("😕 " + e.message); } };
+        r.append(b); ch.append(r);
+      });
+    }
+    const s7 = d.stats || {};
+    document.getElementById("memStats").textContent = "7 derniers jours : " + (s7.jobs7 || 0) + " morceaux de conversation analysés" + (s7.errors7 ? " (" + s7.errors7 + " erreurs)" : "") + " · coût de la mémorisation ≈ " + (s7.cost7Usd || 0).toFixed(3) + " $";
+  }
+  (() => {
+    const $$ = (id) => document.getElementById(id);
+    if (!$$("memPair")) return;
+    $$("memPair").onclick = async () => {
+      if (!settings.email || !settings.emailPass) { memMsg("Confirme d’abord ton adresse mail (onglet Règles)."); return; }
+      if (!/^\d{4}$/.test(settings.pin || "")) { memMsg("Choisis d’abord un code parent à 4 chiffres (onglet Règles)."); return; }
+      memMsg("Activation…");
+      try {
+        const d = await memCall({ action: "pair", email: settings.email, pass: settings.emailPass, pin: settings.pin, label: "iPad de Léo", people: profiles.map(memProfile) });
+        localStorage.setItem(MEM_TOK, d.token);
+        memMsg("✅ Mémoire activée. Pense à « Importer l’ancienne mémoire » ci-dessous.");
+        memRefresh();
+      } catch (e) { memMsg("😕 " + e.message); }
+    };
+    $$("memWho").onchange = memRefresh;
+    $$("memOnChk").onchange = async () => { try { await memPar({ action: "set_enabled", enabled: $$("memOnChk").checked }); } catch (e) { memMsg("😕 " + e.message); } memRefresh(); };
+    $$("memPersonChk").onchange = async () => { try { await memPar({ action: "set_enabled", person: $$("memWho").value, enabled: $$("memPersonChk").checked }); } catch (e) { memMsg("😕 " + e.message); } memRefresh(); };
+    $$("memProtChk").onchange = async () => { try { await memPar({ action: "set_protected", person: $$("memWho").value, protected: $$("memProtChk").checked }); } catch (e) { memMsg("😕 " + e.message); } memRefresh(); };
+    $$("memLock").onclick = async () => { try { const d = await memPar({ action: "lock" }); memMsg("🔒 " + d.note); } catch (e) { memMsg("😕 " + e.message); } };
+    $$("memAdd").onclick = async () => {
+      const v = $$("memNew").value.trim(); if (v.length < 3) return;
+      try { await memPar({ action: "add", who: $$("memWho").value, content: v }); $$("memNew").value = ""; memRefresh(); } catch (e) { memMsg("😕 " + e.message); }
+    };
+    $$("memImport").onclick = async () => {
+      memMsg("Import en cours…"); let n = 0;
+      try {
+        for (const p of profiles) {
+          const m = loadMemory(p.id);
+          const d = await memPar({ action: "import", person: p.id, profile: memProfile(p), memory: { forts: m.forts || [], difficultes: m.difficultes || [], infos: m.infos || [] } });
+          n += d.added || 0;
+        }
+        memMsg("✅ Ancienne mémoire importée : " + n + " souvenirs (déjà importés : ignorés). Vérifie-les ci-dessous.");
+      } catch (e) { memMsg("😕 " + e.message); }
+      memRefresh();
+    };
+    $$("memWipe").onclick = async () => {
+      const who = $$("memWho").value, p = profiles.find((x) => x.id === who); if (!p) return;
+      if (!confirm("Effacer TOUT ce que Léo a retenu sur " + p.name + " (souvenirs et résumés) ? C’est définitif.")) return;
+      try { const d = await memPar({ action: "wipe_person", person: who }); memLocalWipe(p); memMsg("🗑️ " + (d.deleted || 0) + " souvenirs effacés (et le texte gardé sur cet iPad pour " + p.name + ")."); } catch (e) { memMsg("😕 " + e.message); }
+      memRefresh();
+    };
+    $$("memRevoke").onclick = async () => {
+      if (!confirm("Déconnecter tous les AUTRES appareils de la mémoire de Léo ?")) return;
+      try { const d = await memPar({ action: "revoke_all" }); memMsg("🔒 " + d.note); } catch (e) { memMsg("😕 " + e.message); }
+    };
+    document.querySelectorAll('#settingsDialog .tab[data-tab="souvenirs"]').forEach((t) => t.addEventListener("click", memRefresh));
+  })();
+  /* ================= fin v89 mémoire ================= */
   /* ================= fin v81 ================= */
 
   /* ================= v83 : Léo reconnaît les visages — 100 % sur l'iPad =================
@@ -6591,7 +6851,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     onTest: null
   };
   function hfWanted() {
-    if (rtOn()) return false;   // v81 : la nouvelle voix écoute déjà en continu
+    if (rtOn()) return rtEar();   // v89 : « Léo » réveille la nouvelle voix
     return readJSON(HF_KEY, 1) === 1;
   }
   function hfThreshold() {
@@ -6628,7 +6888,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (!HF.on && !HF.testOnly) return;
     const now = Date.now(), ms = dur * 1e3;
     const talking = speakingNow() || speechActive > 0;
-    const blocked = !HF.testOnly && (busy && !talking || R.recording || R.clapActive || !currentProfile() || rob("robotWhoPanel").classList.contains("open") || !talking && now < R.awaitingVoice) || HF.pending;
+    const blocked = !HF.testOnly && (LRT.active || LRT.waking || busy && !talking || R.recording || R.clapActive || !currentProfile() || rob("robotWhoPanel").classList.contains("open") || !talking && now < R.awaitingVoice) || HF.pending;
     if (blocked) {
       if (HF.capturing) hfReset();
       if (HF.mode === "convo") HF.convoUntil = now + 25e3;
@@ -7118,7 +7378,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     }
     if (!test) {
       const cmd = findWake(text) ? findWake(text).rest : text;
-      if ((mode === "convo" || activeDictee && (activeDictee.active() || activeDictee.ready()) || findWake(text)) && voiceCommand(cmd || text)) {
+      if (!rtOn() && (mode === "convo" || activeDictee && (activeDictee.active() || activeDictee.ready()) || findWake(text)) && voiceCommand(cmd || text)) {
         R.awaitingVoice = 0;
         R.lastActivity = Date.now();
         hfSetMode("convo");
@@ -7139,6 +7399,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         return;
       }
       R.lastActivity = Date.now();
+      if (rtOn()) { rtWake(w.rest || ""); return; }   // v89 : « Salut Léo, ça va ? » → la nouvelle voix se réveille et répond à la phrase
       hfSetMode("convo");
       if (w.rest.length >= 3 && !/^(tu es l[àa]|t['’]es l[àa]|r[ée]veille)/i.test(w.rest)) {
         hfSend(w.rest);
@@ -7280,7 +7541,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     });
   }
   function hfActivate(auto) {
-    if (rtOn()) return;   // v81
+    if (rtOn() && !rtEar()) return Promise.resolve(false);   // v89
+    if (rtOn() && (LRT.active || LRT.waking)) return Promise.resolve(false);
+    if (rtOn()) rtPrime();
     unlockSpeech();
     rob("hfTap").classList.remove("show");
     robotStatus("J’ouvre mon oreille…");
@@ -7299,8 +7562,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const first = !HF.on;
       HF.on = true;
       hfReset();
-      prefetchSpeech("Oui ?");
-      prefetchSpeech("D’accord ! Dis « Léo » quand tu veux me parler.");
+      if (!rtOn()) {
+        prefetchSpeech("Oui ?");
+        prefetchSpeech("D’accord ! Dis « Léo » quand tu veux me parler.");
+      }
+      if (rtOn()) { hfSetMode("wake"); return true; }   // v89 : la nouvelle voix parle, pas l'ancienne
       if (first) {
         hfSetMode("wake");
         const soundOk = !VO.ctx || VO.ctx.state === "running";
@@ -7322,6 +7588,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   rob("hfTap").addEventListener("click", (e) => {
     e.stopPropagation();
+    if (rtOn()) rtPrime();   // v89 : débloque aussi le son de la nouvelle voix
     hfActivate();
   });
   document.addEventListener("visibilitychange", () => {
