@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Léo — test du réveil local « Salut Léo » v2</title>
+<style>
+  :root { --bg:#0b1020; --card:#141b33; --line:#25305a; --txt:#e8ecff; --mute:#93a0cf; --ok:#22c55e; --ko:#ef4444; --acc:#38bdf8; --warn:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--txt); padding:16px; padding-bottom:60px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 10px; }
+  .note { color:var(--mute); font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:12px 0; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; border:0; border-radius:10px; padding:10px 14px; background:var(--acc); color:#04121d; font-weight:600; }
+  button.grey { background:#2b3560; color:var(--txt); } button.red { background:var(--ko); color:#fff; }
+  button:disabled { opacity:.45; }
+  input, select { font:inherit; background:#0d1430; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  input[type=text] { width:100%; }
+  .pill { display:inline-block; padding:3px 10px; border-radius:99px; font-size:13px; background:#2b3560; }
+  .pill.ok { background:#14532d; } .pill.ko { background:#7f1d1d; } .pill.warn { background:#78350f; }
+  #face { height:150px; display:flex; align-items:center; justify-content:center; gap:40px; background:#000; border-radius:14px; margin:12px 0; position:relative; transition:background .15s; }
+  .eye { width:60px; height:8px; background:#38bdf8; border-radius:8px; transition:height .12s, border-radius .12s; }
+  #face.awake .eye { height:60px; border-radius:50%; } #face.awake { background:#04121d; }
+  #faceTxt { position:absolute; bottom:8px; left:0; right:0; text-align:center; color:var(--mute); font-size:15px; }
+  #heard { font-size:18px; min-height:28px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; } td, th { border-bottom:1px solid var(--line); padding:6px 4px; text-align:left; }
+  #prompt { font-size:26px; font-weight:700; text-align:center; padding:14px; border-radius:12px; background:#0d1430; margin:10px 0; min-height:60px; }
+  #prompt.go { background:#1e3a8a; } #prompt.hit { background:#14532d; } #prompt.miss { background:#7f1d1d; }
+  .bar { height:8px; background:#0d1430; border-radius:8px; overflow:hidden; } .bar > div { height:100%; width:0; background:var(--acc); }
+  pre { white-space:pre-wrap; font-size:13px; background:#0d1430; padding:10px; border-radius:8px; max-height:260px; overflow:auto; }
+</style>
+</head>
+<body>
+<h1>👂 Test du réveil local « Salut Léo » — v1</h1>
+<p class="note">Page de test indépendante (ne touche pas à Léo). Tout se passe sur l’iPad : le son du micro n’est jamais envoyé sur Internet. Après le premier téléchargement du modèle, la page marche aussi en mode avion.</p>
+
+<div class="card">
+  <div class="row">
+    <span id="stNet" class="pill">Internet : ?</span>
+    <span id="stSW" class="pill">Hors ligne : ?</span>
+    <span id="stModel" class="pill">Modèle : pas chargé</span>
+    <span id="stMic" class="pill">Micro : arrêté</span>
+    <span id="stReq" class="pill">Requêtes réseau pendant l’écoute : 0</span>
+  </div>
+</div>
+
+<div class="card">
+  <h2>1. Modèle de reconnaissance (Vosk, français)</h2>
+  <label class="note">Adresse du modèle (.tar.gz) — téléchargé une seule fois, puis gardé sur l’iPad</label>
+  <input type="text" id="modelUrl">
+  <div class="row" style="margin-top:8px">
+    <button id="btnLoad">⬇️ Charger le modèle</button>
+    <button id="btnForget" class="grey">🗑️ Oublier le modèle gardé</button>
+    <span id="loadInfo" class="note"></span>
+  </div>
+  <div class="bar" style="margin-top:8px"><div id="loadBar"></div></div>
+</div>
+
+<div class="card">
+  <h2>2. Écoute</h2>
+  <div class="row">
+    <label>Mode <select id="mode">
+      <option value="grammar">Grammaire : ne cherche que « Salut Léo » (léger)</option>
+      <option value="free">Libre : comprend toute la phrase (plus lourd, moins de faux réveils ?)</option>
+    </select></label>
+    <label>Confiance minimale <select id="conf">
+      <option value="0">aucune (réveil le plus rapide)</option>
+      <option value="0.6" selected>0,6</option><option value="0.75">0,75</option><option value="0.9">0,9</option>
+    </select></label>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="btnStart" disabled>▶️ Démarrer l’écoute</button>
+    <button id="btnStop" class="grey" disabled>⏹️ Arrêter</button>
+  </div>
+  <div id="face"><div class="eye"></div><div class="eye"></div><div id="faceTxt">Léo dort… dis « Salut Léo »</div></div>
+  <div id="heard" class="note"></div>
+</div>
+
+<div class="card">
+  <h2>3. Test guidé : « Salut Léo » × 10 par personne</h2>
+  <div class="row">
+    <input type="text" id="who" placeholder="Prénom (ex. Giovann)" style="width:180px">
+    <select id="whoKind"><option value="enfant">enfant</option><option value="adulte">adulte</option></select>
+    <select id="whoDist"><option value="près">près (≤ 1 m)</option><option value="pièce">dans la pièce (2–4 m)</option></select>
+    <button id="btnGuided" disabled>🎯 Lancer 10 essais</button>
+  </div>
+  <div id="prompt">—</div>
+  <table><thead><tr><th>Personne</th><th>Distance</th><th>Réveils</th><th>Délai après la fin de la phrase (médiane / max)</th><th>Entendu quand raté</th></tr></thead><tbody id="guidedTbl"></tbody></table>
+</div>
+
+<div class="card">
+  <h2>4. Faux réveils (télé, conversation, musique…)</h2>
+  <p class="note">Laisse tourner l’écoute pendant que la télé est allumée ou que vous parlez entre vous, SANS dire « Salut Léo ». Chaque réveil compté ici est un réveil accidentel.</p>
+  <div class="row">
+    <select id="ambiance"><option>télé allumée</option><option>conversation</option><option>musique</option><option>repas / bruit de famille</option><option>silence</option></select>
+    <button id="btnFalse" disabled>⏱️ Démarrer la mesure</button>
+    <button id="btnFalseStop" class="grey" disabled>Terminer</button>
+    <span id="falseInfo" class="note"></span>
+  </div>
+  <table><thead><tr><th>Ambiance</th><th>Durée</th><th>Faux réveils</th><th>Par heure</th><th>Ce qu’il a cru entendre</th></tr></thead><tbody id="falseTbl"></tbody></table>
+</div>
+
+<div class="card">
+  <h2>5. Ressources et batterie</h2>
+  <div id="res" class="note"></div>
+  <div class="row" style="margin-top:8px">
+    <label>Batterie au début (%) <input type="number" id="batA" style="width:80px"></label>
+    <label>Batterie à la fin (%) <input type="number" id="batB" style="width:80px"></label>
+  </div>
+</div>
+
+<div class="card">
+  <h2>6. Rapport</h2>
+  <div class="row"><button id="btnReport">📋 Copier le rapport (à coller dans la conversation avec Claude)</button><span id="repMsg" class="note"></span></div>
+  <pre id="log"></pre>
+</div>
+
+<script src="vosk.js"></script>
+<script>
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DEF_MODEL = new URL("vosk-model-small-fr-0.22.tar.gz", location.href).href;   // v2 : modèle hébergé à côté de la page
+  const CACHE = "leo-reveil-modele-v1";
+  const WAKE_RE = /\bsalut\s+l[ée]o\b/;
+  const S = { model: null, rec: null, ctx: null, stream: null, node: null, listening: false, loadMs: null, modelMB: null,
+    noise: 0.004, voiced: false, lastVoiceEnd: 0, voiceStart: 0, lastWake: 0, startAt: 0, audioSec: 0,
+    guided: null, falseRun: null, lag: [], reqBase: 0, results: [], falses: [], log: [] };
+  const log = (t) => { const l = new Date().toLocaleTimeString("fr-FR") + "  " + t; S.log.push(l); $("log").textContent = S.log.slice(-200).join("\n"); };
+  try { $("modelUrl").value = localStorage.getItem("leo_reveil_model_url_v2") || DEF_MODEL; } catch { $("modelUrl").value = DEF_MODEL; }
+
+  // ---------- état réseau / hors ligne ----------
+  function net() { $("stNet").textContent = "Internet : " + (navigator.onLine ? "oui" : "NON (mode avion)"); $("stNet").className = "pill " + (navigator.onLine ? "" : "warn"); }
+  addEventListener("online", net); addEventListener("offline", net); net();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw_reveil_v2.js").then(() => navigator.serviceWorker.ready).then(() => { $("stSW").textContent = "Hors ligne : page gardée ✅"; $("stSW").className = "pill ok"; })
+      .catch((e) => { $("stSW").textContent = "Hors ligne : impossible (" + e.message + ")"; $("stSW").className = "pill ko"; });
+  }
+  // compteur de requêtes réseau (preuve que rien ne part pendant l'écoute)
+  const reqCount = () => performance.getEntriesByType("resource").filter((e) => /^https?:/.test(e.name)).length;
+  setInterval(() => { if (S.listening) { const n = reqCount() - S.reqBase; $("stReq").textContent = "Requêtes réseau pendant l’écoute : " + n; $("stReq").className = "pill " + (n ? "ko" : "ok"); } }, 1000);
+
+  // ---------- modèle : téléchargé une fois, gardé dans le cache de l'iPad ----------
+  async function modelBlobUrl(url) {
+    const cache = await caches.open(CACHE);
+    let res = await cache.match(url);
+    if (!res) {
+      if (!navigator.onLine) throw Error("pas d’Internet et modèle jamais téléchargé");
+      const r = await fetch(url);
+      if (!r.ok) throw Error("téléchargement impossible (" + r.status + ")");
+      const total = Number(r.headers.get("content-length")) || 0, reader = r.body.getReader(), parts = []; let got = 0;
+      for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length;
+        $("loadBar").style.width = total ? (100 * got / total).toFixed(0) + "%" : "50%"; $("loadInfo").textContent = (got / 1048576).toFixed(1) + " Mo"; }
+      const blob = new Blob(parts, { type: "application/gzip" });
+      await cache.put(url, new Response(blob, { headers: { "Content-Type": "application/gzip" } }));
+      res = await cache.match(url);
+      log("Modèle téléchargé (" + (got / 1048576).toFixed(1) + " Mo) et gardé sur l’iPad.");
+    } else log("Modèle trouvé sur l’iPad (aucun téléchargement).");
+    const b = await res.blob(); S.modelMB = +(b.size / 1048576).toFixed(1); $("loadBar").style.width = "100%";
+    return URL.createObjectURL(b);
+  }
+  $("btnLoad").onclick = async () => {
+    const url = $("modelUrl").value.trim(); try { localStorage.setItem("leo_reveil_model_url_v2", url); } catch {}
+    $("btnLoad").disabled = true; $("stModel").textContent = "Modèle : chargement…"; const t0 = performance.now();
+    try {
+      const blobUrl = await modelBlobUrl(url);
+      S.model = await Vosk.createModel(blobUrl);
+      S.loadMs = Math.round(performance.now() - t0);
+      $("stModel").textContent = "Modèle : prêt (" + S.modelMB + " Mo, " + (S.loadMs / 1000).toFixed(1) + " s)"; $("stModel").className = "pill ok";
+      $("btnStart").disabled = false; log("Modèle prêt en " + (S.loadMs / 1000).toFixed(1) + " s.");
+    } catch (e) { $("stModel").textContent = "Modèle : erreur"; $("stModel").className = "pill ko"; log("❌ Modèle : " + (e.message || e)); }
+    $("btnLoad").disabled = false;
+  };
+  $("btnForget").onclick = async () => { await caches.delete(CACHE); log("Modèle oublié : il sera retéléchargé au prochain chargement."); };
+
+  // ---------- écoute ----------
+  function newRecognizer() {
+    if (S.rec) { try { S.rec.remove(); } catch {} }
+    const grammar = $("mode").value === "grammar" ? JSON.stringify(["salut léo", "salut", "léo", "bonjour", "[unk]"]) : undefined;
+    const rec = grammar ? new S.model.KaldiRecognizer(S.ctx.sampleRate, grammar) : new S.model.KaldiRecognizer(S.ctx.sampleRate);
+    rec.setWords(true);
+    rec.on("partialresult", (m) => { const t = (m.result && m.result.partial) || ""; if (t) $("heard").textContent = "… " + t; S.lastHeard = t || S.lastHeard; if (+$("conf").value === 0 && WAKE_RE.test(t)) wake(t, null); });
+    rec.on("result", (m) => {
+      const r = m.result || {}, t = r.text || ""; if (!t) return;
+      $("heard").textContent = "« " + t + " »"; S.lastHeard = t;
+      if (WAKE_RE.test(t)) {
+        const w = (r.result || []).filter((x) => /^(salut|l[ée]o)$/.test(x.word));
+        const c = w.length ? Math.min(...w.map((x) => x.conf)) : 0;
+        if (c >= +$("conf").value) wake(t, c); else log("« Salut Léo » entendu mais confiance trop basse (" + c.toFixed(2) + ")");
+      }
+    });
+    S.rec = rec;
+  }
+  function wake(text, conf) {
+    const now = performance.now(); if (now - S.lastWake < 2000) return; S.lastWake = now;
+    const delay = S.voiced ? 0 : Math.max(0, Math.round(now - S.lastVoiceEnd));   // 0 = reconnu avant même la fin de la phrase
+    $("face").classList.add("awake"); $("faceTxt").textContent = "👀 Je t’ai entendu !"; setTimeout(() => { $("face").classList.remove("awake"); $("faceTxt").textContent = "Léo dort… dis « Salut Léo »"; }, 1800);
+    const rest = (text.split(/l[ée]o/)[1] || "").trim();
+    log("✅ RÉVEIL" + (conf != null ? " (confiance " + conf.toFixed(2) + ")" : " (sur résultat partiel)") + " · délai après la fin de la phrase : " + delay + " ms" + (rest ? " · suite comprise : « " + rest + " »" : ""));
+    if (S.guided && S.guided.open) S.guided.hit(delay);
+    else if (S.falseRun) { S.falseRun.n++; S.falseRun.heard.push(text); $("falseInfo").textContent = S.falseRun.n + " faux réveil(s)"; }
+  }
+  $("btnStart").onclick = async () => {
+    try {
+      S.ctx = new (window.AudioContext || window.webkitAudioContext)(); await S.ctx.resume();
+      S.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      newRecognizer();
+      const src = S.ctx.createMediaStreamSource(S.stream), node = S.ctx.createScriptProcessor(2048, 1, 1);
+      node.onaudioprocess = (ev) => {
+        const t0 = performance.now(), buf = ev.inputBuffer, d = buf.getChannelData(0);
+        let e = 0; for (let i = 0; i < d.length; i += 4) e += d[i] * d[i]; const rms = Math.sqrt(e / (d.length / 4));
+        if (!S.voiced) S.noise = S.noise * 0.98 + rms * 0.02;
+        const on = rms > Math.max(0.01, S.noise * 3);
+        if (on && !S.voiced) { S.voiced = true; S.voiceStart = t0; } else if (!on && S.voiced) { S.voiced = false; S.lastVoiceEnd = t0; }
+        try { S.rec.acceptWaveform(buf); } catch (er) { log("❌ " + er.message); }
+        S.audioSec += buf.duration; S.lag.push(performance.now() - t0);
+      };
+      src.connect(node); node.connect(S.ctx.destination); S.node = node;
+      S.listening = true; S.startAt = performance.now(); S.audioSec = 0; S.reqBase = reqCount();
+      try { S.wl = await navigator.wakeLock.request("screen"); } catch {}
+      $("stMic").textContent = "Micro : écoute (" + S.ctx.sampleRate + " Hz)"; $("stMic").className = "pill ok";
+      $("btnStart").disabled = true; $("btnStop").disabled = false; $("btnGuided").disabled = false; $("btnFalse").disabled = false; $("mode").disabled = true;
+      log("Écoute démarrée · mode " + $("mode").value + " · confiance min " + $("conf").value);
+    } catch (e) { log("❌ Micro : " + (e.message || e)); }
+  };
+  $("btnStop").onclick = () => {
+    S.listening = false; try { S.node.disconnect(); } catch {} try { S.stream.getTracks().forEach((t) => t.stop()); } catch {} try { S.ctx.close(); } catch {} try { S.wl && S.wl.release(); } catch {}
+    $("stMic").textContent = "Micro : arrêté"; $("stMic").className = "pill"; $("btnStart").disabled = false; $("btnStop").disabled = true; $("btnGuided").disabled = true; $("btnFalse").disabled = true; $("mode").disabled = false;
+    log("Écoute arrêtée.");
+  };
+
+  // ---------- test guidé ----------
+  const med = (a) => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+  $("btnGuided").onclick = async () => {
+    const who = $("who").value.trim() || "?", kind = $("whoKind").value, dist = $("whoDist").value;
+    $("btnGuided").disabled = true; const res = { who, kind, dist, hits: 0, delays: [], missHeard: [] };
+    for (let i = 1; i <= 10 && S.listening; i++) {
+      $("prompt").className = ""; $("prompt").textContent = "Prépare-toi… (" + i + "/10)"; await new Promise((r) => setTimeout(r, 1800));
+      S.lastHeard = ""; let hit = false;
+      await new Promise((resolve) => {
+        S.guided = { open: true, hit: (d) => { hit = true; res.hits++; res.delays.push(d); S.guided.open = false; resolve(); } };
+        $("prompt").className = "go"; $("prompt").textContent = "🗣️ Dis « Salut Léo » ! (" + i + "/10)";
+        setTimeout(() => { if (S.guided.open) { S.guided.open = false; resolve(); } }, 5000);
+      });
+      $("prompt").className = hit ? "hit" : "miss"; $("prompt").textContent = hit ? "✅ Réveillé" : "❌ Pas reconnu" + (S.lastHeard ? " (entendu : « " + S.lastHeard + " »)" : "");
+      if (!hit) res.missHeard.push(S.lastHeard || "rien");
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    S.guided = null; $("prompt").className = ""; $("prompt").textContent = "Terminé : " + res.hits + "/10";
+    S.results.push(res); const tr = document.createElement("tr");
+    tr.innerHTML = "<td></td><td></td><td></td><td></td><td></td>"; const c = tr.children;
+    c[0].textContent = who + " (" + kind + ")"; c[1].textContent = dist; c[2].textContent = res.hits + "/10";
+    c[3].textContent = res.delays.length ? med(res.delays) + " ms / " + Math.max(...res.delays) + " ms" : "–"; c[4].textContent = res.missHeard.join(" · ");
+    $("guidedTbl").append(tr); log("Test guidé " + who + " (" + kind + ", " + dist + ") : " + res.hits + "/10, délai médian " + (med(res.delays) ?? "–") + " ms");
+    $("btnGuided").disabled = !S.listening;
+  };
+
+  // ---------- faux réveils ----------
+  $("btnFalse").onclick = () => { S.falseRun = { amb: $("ambiance").value, t0: performance.now(), n: 0, heard: [] }; $("btnFalse").disabled = true; $("btnFalseStop").disabled = false; $("falseInfo").textContent = "0 faux réveil"; log("Mesure des faux réveils : " + S.falseRun.amb); };
+  $("btnFalseStop").onclick = () => {
+    const f = S.falseRun; if (!f) return; S.falseRun = null; const min = (performance.now() - f.t0) / 60000;
+    const row = { amb: f.amb, min: +min.toFixed(1), n: f.n, perH: +(f.n / (min / 60)).toFixed(1), heard: f.heard }; S.falses.push(row);
+    const tr = document.createElement("tr"); tr.innerHTML = "<td></td><td></td><td></td><td></td><td></td>"; const c = tr.children;
+    c[0].textContent = row.amb; c[1].textContent = row.min + " min"; c[2].textContent = row.n; c[3].textContent = row.perH; c[4].textContent = row.heard.join(" · ");
+    $("falseTbl").append(tr); $("btnFalse").disabled = !S.listening; $("btnFalseStop").disabled = true; log("Faux réveils (" + row.amb + ") : " + row.n + " en " + row.min + " min");
+  };
+
+  // ---------- ressources ----------
+  let loopLag = 0, last = performance.now();
+  setInterval(() => { const n = performance.now(); loopLag = Math.max(loopLag * 0.9, n - last - 500); last = n; }, 500);
+  setInterval(() => {
+    if (!S.listening) return;
+    const wall = (performance.now() - S.startAt) / 1000, l = S.lag.slice(-200), avg = l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0;
+    $("res").textContent = "Écoute depuis " + (wall / 60).toFixed(1) + " min · son traité : " + (S.audioSec / 60).toFixed(1) + " min (" + (wall ? (100 * S.audioSec / wall).toFixed(0) : 0) + " % du temps réel : < 95 % = l’iPad n’arrive pas à suivre)"
+      + " · envoi au moteur : " + avg.toFixed(1) + " ms par bloc de 43 ms · ralentissement de la page : " + Math.max(0, loopLag).toFixed(0) + " ms"
+      + (S.loadMs ? " · chargement du modèle : " + (S.loadMs / 1000).toFixed(1) + " s (" + S.modelMB + " Mo)" : "");
+  }, 1000);
+
+  // ---------- rapport ----------
+  $("btnReport").onclick = async () => {
+    const a = +$("batA").value, b = +$("batB").value, wall = S.startAt ? (performance.now() - S.startAt) / 3600000 : 0;
+    const txt = ["=== LÉO — test du réveil local « Salut Léo » v2 ===", "Date : " + new Date().toLocaleString("fr-FR"), "Appareil : " + navigator.userAgent,
+      "Modèle : " + $("modelUrl").value + " · " + (S.modelMB || "?") + " Mo · chargé en " + (S.loadMs ? (S.loadMs / 1000).toFixed(1) + " s" : "?"),
+      "Mode : " + $("mode").value + " · confiance min " + $("conf").value + " · Internet pendant le test : " + (navigator.onLine ? "oui" : "non (mode avion)"),
+      "Requêtes réseau pendant l’écoute : " + (S.reqBase ? reqCount() - S.reqBase : "?"), "Ressources : " + $("res").textContent,
+      "Batterie : " + (a && b && wall ? a + " % → " + b + " % (" + ((a - b) / wall).toFixed(1) + " %/h d’écoute)" : "non renseignée"),
+      "", "--- Tests guidés ---"].concat(S.results.map((r) => r.who + " (" + r.kind + ", " + r.dist + ") : " + r.hits + "/10 · délai médian " + (med(r.delays) ?? "–") + " ms · max " + (r.delays.length ? Math.max(...r.delays) : "–") + " ms · ratés entendus : " + (r.missHeard.join(" | ") || "–")))
+      .concat(["", "--- Faux réveils ---"]).concat(S.falses.map((f) => f.amb + " : " + f.n + " en " + f.min + " min (" + f.perH + "/h) · " + f.heard.join(" | ")))
+      .concat(["", "--- Journal ---"]).concat(S.log.slice(-80)).join("\n");
+    let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch {}
+    if (!ok) { const t = document.createElement("textarea"); t.value = txt; document.body.append(t); t.select(); try { ok = document.execCommand("copy"); } catch {} t.remove(); }
+    $("repMsg").textContent = ok ? "✅ Copié" : "😕 Copie impossible";
+  };
+  if (!window.Vosk) log("❌ vosk.js introuvable : il doit être à côté de cette page.");
+})();
+</script>
+</body>
+</html>
