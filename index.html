@@ -661,7 +661,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture + devinettes + grimaces)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture + devinettes + grimaces + télé)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -816,6 +816,15 @@
           <p class="note">Les 5 dernières conversations du mode robot, avec les mesures et le texte de ce qui a été dit (jamais le son). Gardés seulement sur cet iPad, 7 jours maximum.</p>
           <div id="rtRepList"></div>
           <button type="button" id="rtRepWipe" class="small-btn grey">🗑️ Effacer les rapports</button> <span id="rtRepMsg" class="note"></span>
+        </div>
+        <div class="card">
+          <h3>📺 Télés (YouTube)</h3>
+          <p class="note">Léo peut mettre une musique ou une vidéo YouTube sur vos télés : « Léo, mets <i>Vive le vent</i> sur la télé du salon ». Filtre enfants strict. Il faut d’abord que la mémoire soit activée sur cet iPad (onglet 🧠 Souvenirs).</p>
+          <p class="note"><b>Relier une télé</b> : sur la télé, ouvre YouTube › Réglages › <b>Associer avec un code TV</b>, puis tape ici son nom et le code affiché.</p>
+          <div class="row" style="gap:6px;flex-wrap:wrap"><input id="tvName" placeholder="Nom (ex. salon)" maxlength="30" style="max-width:160px"><input id="tvCode" placeholder="Code TV (12 chiffres)" inputmode="numeric" maxlength="20" style="max-width:200px"><button type="button" id="tvPair" class="small-btn">➕ Relier</button></div>
+          <div id="tvList"></div>
+          <div id="tvSt" style="margin-top:8px"></div>
+          <span id="tvMsg" class="note"></span>
         </div>
         <div class="card">
           <h3>👀 Léo reconnaît les visages</h3>
@@ -5784,6 +5793,13 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (a.quand === "maintenant" || !a.quand) j.maintenant = { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: rtWMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) };
       return j;
     }
+    if (name === "tele") {   // v95 : télé / YouTube (via la fonction leo-tv)
+      if (!memToken()) return { erreur: "iPad pas relié", consigne: "Dis que papa ou maman doit d'abord relier la télé dans l'Espace parent." };
+      const p = currentProfile(), enfant = !(p && (Number(p.age) || 9) >= 16);
+      const s = LRT.S; if (s) { s.log.tv = (s.log.tv || 0) + 1; rtLine(s, "info", "Télé : " + (a.action || "?") + (a.recherche ? " « " + a.recherche + " »" : "") + (a.tele ? " sur " + a.tele : "")); }
+      const d = await tvCall({ action: "command", what: String(a.action || ""), recherche: String(a.recherche || "").slice(0, 120), tele: String(a.tele || "").slice(0, 40), enfant });
+      return Object.assign(d, { consigne: a.action === "mettre" ? "Dis en quelques mots ce que tu as mis et sur quelle télé (le titre en bref)." : "Confirme en deux ou trois mots." });
+    }
     if (name === "grimace") {   // v94 : instantané, sur l'iPad
       const t = grimDo(String(a.type || "au_hasard"));
       const s = LRT.S; if (s) { s.log.grim = (s.log.grim || 0) + 1; rtLine(s, "info", "Grimace : " + t); }
@@ -6097,7 +6113,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
-      "Grimaces : " + (l.grim || 0) + " · " +
+      "Télé : " + (l.tv || 0) + " commande(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
       "Devinettes : " + (l.dvAsked ? l.dvAsked + " posée(s) · " + (l.dvOk || 0) + " trouvée(s) · " + (l.dvGiveUp || 0) + " langue au chat · " + (l.dvEcho || 0) + " répétition(s) ignorée(s)" : "aucune"),
       "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : "") + (SL ? (SL.auto ? " · démarrage AUTO sans toucher ✅" : SL.needTap ? " · toucher nécessaire au démarrage" : "") : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
@@ -6632,6 +6648,50 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const sd = $("settingsDialog"); if (sd) new MutationObserver(() => { if (sd.open) faceList(); }).observe(sd, { attributes: true, attributeFilter: ["open"] });
   })();
   /* ================= fin v83 ================= */
+
+  /* ================= v95 : télés (fonction Supabase leo-tv, aucune clé dans la page) ================= */
+  const TV_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-tv";
+  async function tvCall(body) {
+    const r = await fetch(TV_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(Object.assign({ token: memToken() }, body)) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw Error(d.error || "erreur " + r.status);
+    return d;
+  }
+  async function tvList() {
+    const box = $("tvList"), st = $("tvSt"), msg = $("tvMsg"); if (!box) return;
+    box.replaceChildren(); st.replaceChildren();
+    if (!memToken()) { box.append(el("p", "note", "➡️ Active d’abord la mémoire (onglet 🧠 Souvenirs) : elle relie cet iPad à la famille.")); return; }
+    let d; try { d = await tvCall({ action: "list" }); } catch (e) { msg.textContent = "😕 " + e.message; return; }
+    let devs = null;
+    if (d.smartthings && d.smartthings.relie) { try { devs = (await tvCall({ action: "st_devices" })).appareils || []; } catch {} }
+    for (const t of d.teles || []) {
+      const row = el("div", "row"); row.style.cssText = "gap:6px;margin:6px 0;flex-wrap:wrap;align-items:center";
+      row.append(el("span", "", "📺 " + t.nom + (t.par_defaut ? " (par défaut)" : "")));
+      if (!t.par_defaut) { const b = el("button", "small-btn grey", "⭐ Par défaut"); b.type = "button"; b.onclick = async () => { await tvCall({ action: "default", id: t.id }).catch(() => {}); tvList(); }; row.append(b); }
+      if (devs) {
+        const sel = document.createElement("select"); sel.append(new Option("SmartThings : —", ""));
+        devs.forEach((x) => sel.append(new Option("SmartThings : " + x.nom, x.id, false, x.id === t.st_device_id)));
+        sel.onchange = async () => { await tvCall({ action: "st_link", id: t.id, device: sel.value }).catch((e) => { msg.textContent = "😕 " + e.message; }); };
+        row.append(sel);
+      }
+      const del = el("button", "small-btn grey", "🗑️"); del.type = "button"; del.onclick = async () => { await tvCall({ action: "delete", id: t.id }).catch(() => {}); tvList(); };
+      row.append(del); box.append(row);
+    }
+    if (!(d.teles || []).length) box.append(el("p", "note", "Aucune télé reliée pour l’instant."));
+    if (d.smartthings && d.smartthings.dispo) {
+      if (d.smartthings.relie) st.append(el("p", "note", "✅ SmartThings relié : Léo peut allumer la télé et ouvrir YouTube. Choisis la télé SmartThings correspondant à chaque télé ci-dessus."));
+      else { const b = el("button", "small-btn", "🔌 Relier SmartThings (allumer la télé)"); b.type = "button"; b.onclick = async () => { try { const r = await tvCall({ action: "st_url" }); location.href = r.url; } catch (e) { msg.textContent = "😕 " + e.message; } }; st.append(b); }
+    }
+  }
+  (() => {
+    const b = $("tvPair"); if (b) b.addEventListener("click", async () => {
+      const msg = $("tvMsg"); msg.textContent = "⏳ Je relie la télé…";
+      try { const r = await tvCall({ action: "pair", nom: $("tvName").value, code: $("tvCode").value }); msg.textContent = "✅ Télé « " + r.nom + " » reliée" + (r.nomTV ? " (" + r.nomTV + ")" : "") + "."; $("tvCode").value = ""; $("tvName").value = ""; tvList(); }
+      catch (e) { msg.textContent = "😕 " + e.message; }
+    });
+    const sd = $("settingsDialog"); if (sd) new MutationObserver(() => { if (sd.open) tvList(); }).observe(sd, { attributes: true, attributeFilter: ["open"] });
+  })();
+  /* ================= fin v95 télés ================= */
 
 
 
