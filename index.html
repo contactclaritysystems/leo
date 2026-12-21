@@ -661,7 +661,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture + devinettes + grimaces + télé + personnage mystère)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture + devinettes + grimaces + télé + personnage mystère + One Piece)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -5760,7 +5760,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   const PM_KEY = "leo_personnages_dits_v96";
   async function pmBank() {
     if (PM.bank) return PM.bank;
-    if (!PM.loading) PM.loading = fetch(new URL("personnages/personnages_v1.json", location.href).href, { cache: "no-cache" }).then((r) => { if (!r.ok) throw Error("liste de personnages introuvable"); return r.json(); }).then((d) => (PM.bank = d.items || [])).catch((e) => { PM.loading = null; throw e; });
+    if (!PM.loading) PM.loading = fetch(new URL("personnages/personnages_v2.json", location.href).href, { cache: "no-cache" }).then((r) => { if (!r.ok) throw Error("liste de personnages introuvable"); return r.json(); }).then((d) => (PM.bank = d.items || [])).catch((e) => { PM.loading = null; throw e; });
     return PM.loading;
   }
   async function pmPick(p) {
