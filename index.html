@@ -656,7 +656,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v91 (nouvelle voix + visages + mémoire + « Salut Léo »)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -5804,6 +5804,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       s.ac = LRT.ac;
       s.audio = document.createElement("audio"); s.audio.autoplay = true; s.audio.setAttribute("playsinline", ""); document.body.append(s.audio);
       s.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      if (LRT.ac && LRT.ac.state !== "running") { try { await LRT.ac.resume(); } catch {} }   // v92 : micro ouvert → Safari autorise le son
+      if (typeof slRelease === "function") slRelease();   // v92 : la conversation a son micro, on rend celui de l'oreille
       if (LRT.S !== s) return;
       const pc = s.pc = new RTCPeerConnection();
       pc.ontrack = (e) => {
@@ -5852,7 +5854,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   async function rtWake(first) {
     if (LRT.waking) return;
     if (HF.on) { HF.on = false; hfReset(); if (!MT.open) micStop(); }   // v89 : l'oreille « Léo » laisse la place
-    slStop();   // v91 : l'oreille locale aussi
+    slStop(true);   // v91 : l'oreille locale aussi (v92 : micro gardé ouvert → le son reste débloqué sans toucher)
     LRT.waking = true; rtPrime();
     LRT.click = performance.now();
     robotStatus("Je me réveille…");
@@ -5915,7 +5917,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
-      "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : ""),
+      "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : "") + (SL ? (SL.auto ? " · démarrage AUTO sans toucher ✅" : SL.needTap ? " · toucher nécessaire au démarrage" : "") : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
       "", "--- Conversation (texte) ---"].concat(l.lines).join("\n");
     const all = readJSON(RT_REP_KEY, []).filter((r) => Date.now() - (r.at || 0) < 7 * 864e5);   // v90 : texte gardé 7 jours maximum
@@ -6200,11 +6202,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (!slOn() || !rtOn() || SL.on || LRT.active || LRT.waking || document.hidden || !R.on) return false;
     try {
       await slModel();
-      if (!SL.ctx) SL.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (SL.ctx.state !== "running") await SL.ctx.resume();
-      if (SL.ctx.state !== "running") { hfAskTap("Touche l’écran une fois pour que je puisse t’entendre."); return false; }
-      SL.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      // v92 : le MICRO D'ABORD. Quand la page capte déjà le micro (autorisation « Toujours » du site),
+      // Safari laisse démarrer le son sans toucher l'écran → Léo est prêt dès l'ouverture.
+      if (SL.held) { SL.stream = SL.held; SL.held = null; }
+      if (!SL.stream || !SL.stream.active) SL.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       if (LRT.active || LRT.waking) { slStop(); return false; }
+      if (!SL.ctx || SL.ctx.state === "closed") SL.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      for (let i = 0; i < 4 && SL.ctx.state !== "running"; i++) { try { await SL.ctx.resume(); } catch {} if (SL.ctx.state !== "running") await new Promise((r) => setTimeout(r, 250)); }
+      if (SL.ctx.state !== "running") { SL.needTap = true; slStop(); hfAskTap("Touche l’écran une fois pour que je puisse t’entendre."); return false; }
+      SL.needTap = false;
+      rtPrime();   // v92 : le son de la conversation est débloqué en même temps (pendant que le micro capte)
       slRecognizer();
       SL.src = SL.ctx.createMediaStreamSource(SL.stream);
       SL.node = SL.ctx.createScriptProcessor(2048, 1, 1);
@@ -6219,22 +6226,35 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         try { SL.rec.acceptWaveform(ev.inputBuffer); } catch {}
       };
       SL.src.connect(SL.node); SL.node.connect(SL.ctx.destination);
-      SL.on = true; SL.err = "";
+      SL.on = true; SL.err = ""; SL.fails = 0;
+      if (!SL.gesture) SL.auto = true;   // v92 : démarré sans aucun toucher
       rob("hfTap").classList.remove("show");
       robotStatus("👂 Dis « Salut Léo » ou touche mon visage !");
       return true;
     } catch (e) {
-      SL.err = e.message || String(e); slStop();
+      SL.err = e.message || String(e); SL.errName = (e && e.name) || ""; SL.fails = (SL.fails || 0) + 1; slStop();
       robotStatus("Touche mon visage pour me parler ! (réveil « Salut Léo » indisponible : " + SL.err + ")");
       return false;
     }
   }
-  function slStop() {
+  function slStop(keep) {   // v92 : keep = on garde le micro ouvert le temps que la conversation prenne le relais (son débloqué)
     if (!SL) return;
     SL.on = false; SL.ring = []; SL.voiced = false;
     try { SL.node && SL.node.disconnect(); } catch {} try { SL.src && SL.src.disconnect(); } catch {}
-    try { SL.stream && SL.stream.getTracks().forEach((t) => t.stop()); } catch {}
+    if (keep && SL.stream && SL.stream.active) {
+      SL.held = SL.stream; clearTimeout(SL.heldT);
+      SL.heldT = setTimeout(slRelease, 12000);   // sécurité : jamais plus de 12 s
+    } else {
+      try { SL.stream && SL.stream.getTracks().forEach((t) => t.stop()); } catch {}
+      slRelease();
+    }
     SL.node = SL.src = SL.stream = null;
+  }
+  function slRelease() {   // v92 : rend le micro gardé
+    if (!SL) return;
+    clearTimeout(SL.heldT);
+    try { SL.held && SL.held.getTracks().forEach((t) => t.stop()); } catch {}
+    SL.held = null;
   }
   function slWake(conf) {
     const now = performance.now(); if (now - SL.lastWake < 2500 || LRT.active || LRT.waking) return; SL.lastWake = now;
@@ -6242,7 +6262,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const from = (SL.voiceStart || now) - 400, clip = SL.ring.filter((b) => b.t >= from).map((b) => b.d);
     SL.firstP = slRest(clip);                    // la suite de la phrase, déchiffrée sur l'iPad pendant la connexion
     SL.wakeInfo = { delay, conf: +conf.toFixed(2), at: Date.now() };
-    slStop();                                    // le micro passe à la conversation
+    slStop(true);                                // le micro passe à la conversation (v92 : gardé jusqu'à ce qu'elle ait le sien)
     LRT.eyes = Date.now() + 4000;                // v91 : les yeux s'ouvrent TOUT DE SUITE
     rtWake();
   }
@@ -6264,9 +6284,17 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     setTimeout(() => { if (slOn() && rtOn() && R.on && !document.hidden && !LRT.active && !LRT.waking && !SL.on) slStart(); }, 700);
   }
   document.addEventListener("visibilitychange", () => { if (document.hidden) slStop(); else slRearm(); });
-  // le 1er toucher après l'ouverture de la page débloque le micro et le son (règle d'Apple)
-  document.addEventListener("pointerdown", () => { if (slOn() && rtOn() && R.on && !SL.on && !LRT.active && !LRT.waking) { rtPrime(); slStart(); } }, true);
-  setTimeout(() => { if (R.on) slStart(); }, 1500);   // à l'ouverture : on essaie (marche si Safari l'autorise déjà)
+  window.addEventListener("pageshow", () => slRearm());   // v92 : retour arrière / page restaurée
+  window.addEventListener("online", () => slRearm());     // v92 : retour du Wi-Fi
+  // le 1er toucher après l'ouverture de la page débloque le micro et le son (règle d'Apple) — secours si le démarrage auto échoue
+  document.addEventListener("pointerdown", () => { if (SL) SL.gesture = true; if (slOn() && rtOn() && R.on && !SL.on && !LRT.active && !LRT.waking) { rtPrime(); slStart(); } }, true);
+  setTimeout(() => { if (R.on) slStart(); }, 600);   // v92 : à l'ouverture, Léo s'allume tout seul (micro d'abord, puis le son)
+  // v92 : surveillance — si l'oreille s'est coupée (veille, coupure, erreur), elle se rallume seule, sans recharger la page
+  setInterval(() => {
+    if (!SL || SL.on || SL.needTap || document.hidden || !R.on || !slOn() || !rtOn() || LRT.active || LRT.waking) return;
+    if (SL.errName === "NotAllowedError" || (SL.fails || 0) >= 5) return;   // micro refusé : on n'insiste pas (pas de fenêtre en boucle)
+    slStart();
+  }, 15000);
   /* ================= fin v91 réveil local ================= */
   /* ================= fin v81 ================= */
 
