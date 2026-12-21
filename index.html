@@ -179,6 +179,7 @@
   .face .mouth { fill: #22d3ee; filter: drop-shadow(0 0 8px #22d3ee); }
   .face .happyEye { display: none; fill: none; stroke: #22d3ee; stroke-width: 14; stroke-linecap: round; filter: drop-shadow(0 0 10px #22d3ee); }
   .face.happy .eye { display: none; } .face.happy .happyEye { display: inline; }
+  .face.grim-rire .eye { display: none; } .face.grim-rire .happyEye { display: inline; }
   .face .ring { fill: none; stroke: #22d3ee; stroke-width: 3; opacity: 0; transition: opacity .3s; }
   .face.listening .ring { opacity: .45; }
   .face.listening .eye { fill: #67e8f9; }
@@ -533,6 +534,10 @@
         <path class="mouth" id="mouth" d="M158 262 Q200 270 242 262 Q200 300 158 262Z"/>
         <ellipse class="tongue" id="tongue" cx="200" cy="280" rx="18" ry="8" clip-path="url(#mouthClip)"/>
       </g>
+      <!-- v94 : grimaces -->
+      <g id="grimTongue" style="display:none"><path d="M178 268 Q178 318 200 318 Q222 318 222 268Z" fill="url(#tongueGrad)" stroke="#be185d" stroke-width="3"/><path d="M200 274 L200 304" stroke="#be185d" stroke-width="3" stroke-linecap="round"/></g>
+      <g id="grimPuff" style="display:none"><circle cx="118" cy="250" r="40" fill="url(#blushGrad)"/><circle cx="282" cy="250" r="40" fill="url(#blushGrad)"/><path d="M150 236 Q132 262 150 286" stroke="#7cb8ff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M250 236 Q268 262 250 286" stroke="#7cb8ff" stroke-width="5" fill="none" stroke-linecap="round"/></g>
+      <path id="grimWink" class="happyEye" style="display:none" d="M226 150 Q272 176 318 150"/>
       <text class="qmark" x="330" y="96">?</text>
       <g class="stars"><path d="M60 60 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6z"/><path d="M340 290 l5 11 11 5 -11 5 -5 11 -5 -11 -11 -5 11 -5z"/></g>
       <g class="dots"><circle cx="300" cy="60" r="7"/><circle cx="322" cy="48" r="7"/><circle cx="344" cy="36" r="7"/></g>
@@ -656,7 +661,7 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture)</span></h2>
+      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture + devinettes + grimaces)</span></h2>
       <div class="tabs">
         <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
         <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
@@ -4972,7 +4977,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     R.lastFrame = Date.now();
     const now = Date.now(), st = robotState(), face = rob("robotFace");
     const emo = R.emotion && now < R.emotionUntil ? R.emotion : "";
-    const cls = "face " + st + (emo ? " emo-" + emo : "");
+    const G = R.grim && now < R.grim.until ? R.grim : null;   // v94 : grimace en cours
+    const cls = "face " + st + (emo ? " emo-" + emo : "") + (G ? " grim-" + G.t : "");
     if (face.getAttribute("class") !== cls) face.setAttribute("class", cls);
     if (now > R.look.next) {
       const range = st === "thinking" ? 0 : st === "listening" ? 6 : st === "question" ? 8 : 22;
@@ -5053,6 +5059,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     R.mouth += (target - R.mouth) * 0.5;
     const m = R.mouth;
     setMouth(m, st, emo);
+    grimApply(G, now);   // v94
     if (R.recording && (R.micAnalyser || R.cap)) {
       const l = R.cap ? R.micLevel : level(R.micAnalyser);
       rob("ring").setAttribute("r", (170 + Math.min(1, l * 6) * 22).toFixed(1));
@@ -5101,6 +5108,64 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       t.setAttribute("ry", ry.toFixed(1));
     }
   }
+  /* ================= v94 : grimaces (clin d'œil, langue, loucher…) ================= */
+  const GRIMS = { clin_oeil: 900, langue: 2600, loucher: 2600, bouche_travers: 2400, joues_gonflees: 2400, sourcils_dansent: 2600, surpris: 2200, boude: 2600, rire: 2400, detective: 2800 };
+  const GRIM_FUN = ["langue", "loucher", "bouche_travers", "joues_gonflees", "sourcils_dansent", "surpris", "boude", "detective"];
+  function grimDo(t) {
+    if (t === "au_hasard" || !GRIMS[t]) { const l = GRIM_FUN.filter((x) => x !== R.lastGrim); t = l[Math.floor(Math.random() * l.length)]; }
+    R.lastGrim = t; R.grim = { t, start: Date.now(), until: Date.now() + GRIMS[t] }; R.lastActivity = Date.now();
+    return t;
+  }
+  function grimApply(G, now) {
+    const T = rob("grimTongue"), P = rob("grimPuff"), W = rob("grimWink");
+    if (!G) { if (T.style.display !== "none") T.style.display = "none"; if (P.style.display !== "none") P.style.display = "none"; if (W.style.display !== "none") { W.style.display = "none"; rob("eyeR").style.opacity = ""; } return; }
+    const k = (now - G.start) / 1000, M = (d) => { rob("mouth").setAttribute("d", d); rob("mouthClipPath").setAttribute("d", d); rob("tongue").setAttribute("ry", "0"); };
+    T.style.display = G.t === "langue" ? "" : "none";
+    if (G.t !== "clin_oeil" && W.style.display !== "none") { W.style.display = "none"; rob("eyeR").style.opacity = ""; }
+    P.style.display = G.t === "joues_gonflees" ? "" : "none";
+    if (G.t === "clin_oeil") {
+      const c = Math.sin(Math.min(1, k / 0.9) * Math.PI);   // l'œil droit se ferme puis se rouvre
+      rob("eyeR").setAttribute("transform", `scale(1 ${(1 - c * 0.93).toFixed(3)})`);
+      const shut = c > 0.5; W.style.display = shut ? "inline" : "none"; rob("eyeR").style.opacity = shut ? "0" : "";   // œil fermé = petit trait courbé
+      rob("browR").setAttribute("transform", `translate(0 ${(c * 10).toFixed(1)})`);
+      M("M152 260 Q200 268 248 258 Q200 318 152 260Z");
+    } else if (G.t === "langue") {
+      T.setAttribute("transform", `rotate(${(Math.sin(k * 14) * 8).toFixed(1)} 200 268)`);
+      M("M168 262 Q200 258 232 262 Q200 282 168 262Z");
+    } else if (G.t === "loucher") {
+      rob("irisL").setAttribute("transform", "translate(19 4)"); rob("irisR").setAttribute("transform", "translate(-19 4)");
+      M("M170 266 Q200 262 230 266 Q200 280 170 266Z");
+    } else if (G.t === "bouche_travers") {
+      M("M156 274 Q200 268 244 250 Q210 284 156 274Z");
+      rob("browR").setAttribute("transform", "translate(0 -14) rotate(8 274 60)");
+    } else if (G.t === "joues_gonflees") {
+      M("M188 262 Q200 254 212 262 Q200 270 188 262Z");
+      rob("eyeL").setAttribute("transform", "scale(1 0.82)"); rob("eyeR").setAttribute("transform", "scale(1 0.82)");
+    } else if (G.t === "sourcils_dansent") {
+      const y = Math.sin(k * 11) * 14;
+      rob("browL").setAttribute("transform", `translate(0 ${y.toFixed(1)})`); rob("browR").setAttribute("transform", `translate(0 ${(-y).toFixed(1)})`);
+      M("M160 262 Q200 270 240 262 Q200 296 160 262Z");
+    } else if (G.t === "surpris") {
+      rob("eyeL").setAttribute("transform", "scale(1.1 1.2)"); rob("eyeR").setAttribute("transform", "scale(1.1 1.2)");
+      rob("browL").setAttribute("transform", "translate(0 -18)"); rob("browR").setAttribute("transform", "translate(0 -18)");
+      M("M185 266 Q185 246 200 246 Q215 246 215 266 Q215 288 200 288 Q185 288 185 266Z");
+    } else if (G.t === "boude") {
+      rob("irisL").setAttribute("transform", "translate(-9 6)"); rob("irisR").setAttribute("transform", "translate(-9 6)");
+      rob("eyeL").setAttribute("transform", "scale(1 0.7)"); rob("eyeR").setAttribute("transform", "scale(1 0.7)");
+      rob("browL").setAttribute("transform", "translate(6 16) rotate(20 160 74)"); rob("browR").setAttribute("transform", "translate(-6 16) rotate(-20 240 74)");
+      M("M176 272 Q200 258 224 272 Q200 266 176 272Z");
+    } else if (G.t === "rire") {
+      M("M152 258 Q200 266 248 258 Q200 326 152 258Z");
+    } else if (G.t === "detective") {
+      rob("eyeL").setAttribute("transform", "scale(1 0.42)"); rob("eyeR").setAttribute("transform", "scale(1 0.42)");
+      const x = Math.sin(k * 2.2) * 9;
+      rob("irisL").setAttribute("transform", `translate(${x.toFixed(1)} 0)`); rob("irisR").setAttribute("transform", `translate(${x.toFixed(1)} 0)`);
+      rob("browL").setAttribute("transform", "translate(0 12)"); rob("browR").setAttribute("transform", "translate(0 -16) rotate(10 274 60)");
+      M("M172 266 Q200 262 228 266 Q200 272 172 266Z");
+    }
+  }
+  try { window.leoGrimace = grimDo; } catch {}   // pour essayer une grimace à la main
+  /* ================= fin v94 grimaces ================= */
   const EMO_ALIAS = { content: "content", joyeux: "content", heureux: "content", triste: "triste", surpris: "surpris", etonne: "surpris", fache: "fache", colere: "fache", "en colere": "fache", fatigue: "fatigue", endormi: "fatigue", peur: "peur", effraye: "peur", amoureux: "amoureux" };
   function robotEmotion(name) {
     const k = String(name).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
@@ -5592,6 +5657,95 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   const rtWords = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
   function rtOverlap(a, b) { if (!a.length) return 0; const B = new Set(b); return a.filter((x) => B.has(x)).length / a.length; }
+  /* ================= v93 : devinettes — réserve sur la page, réponse JAMAIS donnée au modèle avant le bon moment ================= */
+  const DV = { bank: null, loading: null };
+  const DV_KEY = "leo_devinettes_dites_v93";
+  async function dvBank() {
+    if (DV.bank) return DV.bank;
+    if (!DV.loading) DV.loading = fetch(new URL("devinettes/devinettes_v2.json", location.href).href, { cache: "no-cache" }).then((r) => { if (!r.ok) throw Error("réserve de devinettes introuvable"); return r.json(); }).then((d) => (DV.bank = d.items || [])).catch((e) => { DV.loading = null; throw e; });
+    return DV.loading;
+  }
+  function dvTold(pid) { try { const o = JSON.parse(localStorage.getItem(DV_KEY) || "{}"); return Array.isArray(o[pid]) ? o[pid] : []; } catch { return []; } }
+  function dvMark(pid, id, reset) { try { const o = JSON.parse(localStorage.getItem(DV_KEY) || "{}"); const l = reset ? [] : (Array.isArray(o[pid]) ? o[pid] : []); l.push(id); o[pid] = l.slice(-1000); localStorage.setItem(DV_KEY, JSON.stringify(o)); } catch {} }
+  const dvNorm = (t) => rtWords(t).join(" ");
+  function dvGood(tx, keys) {
+    const n = " " + dvNorm(tx) + " ";
+    return (keys || []).some((k) => k && (k.length <= 2 ? new RegExp("(^| )" + k + "( |$)").test(n) || n.includes(" lettre " + k + " ") : n.includes(" " + k) || n.includes(k + " ")));
+  }
+  const DV_GIVEUP = /(je (ne )?sais (pas|rien)|^sais pas|chais pas|j en sais rien|j en ai aucune idee|aucune idee|pas d idee|je (ne )?trouve (pas|rien)|trop (dur|difficile|compliquee?)|j abandonne|abandonne|dis (moi|le)|vas y dis|c est quoi (la )?(reponse|solution)|donne (moi )?la reponse|la reponse|je donne ma langue|langue au chat|je seche|je donne)/;
+  const DV_HINT = /(un indice|indice|aide moi|tu m aides|aide)/;
+  async function dvPick(p, genre) {
+    const bank = await dvBank(), age = Number(p && p.age) || 9;
+    const lv = age <= 7 ? [1] : age < 16 ? [1, 2] : [2, 3];   // 5-7 ans : faciles · 8-15 ans : faciles + malines · adultes : malines + énigmes et jeux de mots d'adultes
+    let pool = bank.filter((x) => lv.includes(x.n) && (genre === "blague" ? x.g === "blague" : genre === "devinette" ? x.g === "devinette" : true));
+    if (!pool.length) pool = bank.slice();
+    const told = new Set(dvTold(p.id)); let fresh = pool.filter((x) => !told.has(x.id)), reset = false;
+    if (!fresh.length) { fresh = pool; reset = true; }   // on a fait le tour : on recommence (ordre aléatoire)
+    const top = lv[lv.length - 1];
+    if (lv.length > 1) { const hi = fresh.filter((x) => x.n === top); if (hi.length && Math.random() < 0.7) fresh = hi; }   // surtout le niveau le plus haut
+    const x = fresh[Math.floor(Math.random() * fresh.length)];
+    dvMark(p.id, x.id, reset);
+    return x;
+  }
+  function dvNote(s, text) {   // consigne glissée dans la conversation (le modèle garde sa personnalité et ses souvenirs)
+    rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE (devinette) : " + text }] } });
+    rtReply();
+  }
+  function dvEnd(s) { if (s && s.riddle) { clearTimeout(s.riddle.abT); s.riddle = null; } }
+  function dvHeard(s, itemId, tx) {   // une phrase entendue pendant une devinette : c'est la page qui décide
+    const R0 = s.riddle; if (!R0) return false;
+    if (Date.now() - R0.at > 120000) { dvEnd(s); return false; }   // devinette oubliée depuis 2 min
+    R0.at = Date.now();
+    const w = rtWords(tx);
+    if (!w.length) { rtSend({ type: "conversation.item.delete", item_id: itemId }); return true; }
+    // a) quelqu'un RÉPÈTE la devinette à un autre → Léo ne dit rien du tout
+    if (w.length >= 3 && rtOverlap(w, rtWords(R0.q)) >= 0.5 && !dvGood(tx, R0.k)) {
+      s.log.silent++; s.log.dvEcho = (s.log.dvEcho || 0) + 1; rtLine(s, "info", "Léo se tait (quelqu'un répète sa devinette)");
+      if (s.mem) { s.mem.pend = []; s.mem.dropUntil = performance.now() + 1500; }
+      rtSend({ type: "conversation.item.delete", item_id: itemId }); LRT.face = "listening";
+      return true;
+    }
+    const n = dvNorm(tx);
+    // c) abandon (« je sais pas », « dis-moi »…) → on attend 2 s : si personne d'autre ne parle, Léo donne la réponse
+    if (DV_GIVEUP.test(n) && w.length <= 9) {
+      clearTimeout(R0.abT);
+      R0.abT = setTimeout(() => {
+        if (LRT.S !== s || s.riddle !== R0) return;
+        s.log.dvGiveUp = (s.log.dvGiveUp || 0) + 1; rtLine(s, "info", "Langue au chat : Léo donne la réponse");
+        dvEnd(s);
+        dvNote(s, "La personne donne sa langue au chat. Révèle la réponse de « " + R0.q + " » : « " + R0.a + " ». Avec plaisir, en une ou deux phrases courtes, puis propose d'en faire une autre.");
+      }, 2000);
+      LRT.face = "listening";
+      return true;
+    }
+    // b) bonne réponse
+    if (dvGood(tx, R0.k)) {
+      s.log.dvOk = (s.log.dvOk || 0) + 1; rtLine(s, "info", "Bonne réponse à la devinette");
+      dvEnd(s);
+      dvNote(s, "BONNE RÉPONSE à « " + R0.q + " » (la réponse était : « " + R0.a + " »). Félicite en quelques mots joyeux, puis propose d'en faire une autre.");
+      return true;
+    }
+    // d) demande d'indice
+    if (DV_HINT.test(n) && R0.h) {
+      R0.hinted = true;
+      dvNote(s, "On te demande un indice pour « " + R0.q + " ». Donne cet indice avec tes mots : « " + R0.h + " ». Ne donne PAS la réponse.");
+      return true;
+    }
+    // e) autre phrase : mauvaise réponse… ou phrase qui ne t'est pas adressée
+    R0.tries++;
+    const base = "Devinette en cours : « " + R0.q + " ». On vient d'entendre : « " + tx.slice(0, 200) + " ». Si cette phrase n'est PAS une proposition de réponse qui t'est adressée (les personnes se parlent entre elles, réfléchissent à voix haute), appelle se_taire et ne dis rien. Si c'est une autre demande pour toi (un autre sujet), réponds-y normalement. Sinon, c'est une MAUVAISE réponse : ";
+    if (R0.tries >= 3 || (R0.g === "blague" && R0.tries >= 2)) {
+      dvEnd(s);
+      dvNote(s, base + "dis gentiment que ce n'est pas ça et révèle la réponse : « " + R0.a + " », puis propose d'en faire une autre.");
+    } else if (R0.tries === 2 && R0.h && !R0.hinted) {
+      R0.hinted = true;
+      dvNote(s, base + "dis gentiment que ce n'est pas ça et donne cet indice : « " + R0.h + " ». Ne donne PAS la réponse.");
+    } else {
+      dvNote(s, base + "dis gentiment que ce n'est pas ça, en quelques mots, sans indice et sans la réponse.");
+    }
+    return true;
+  }
+  /* ================= fin v93 devinettes ================= */
   function rtSend(o) { const s = LRT.S; try { if (s && s.dc && s.dc.readyState === "open") s.dc.send(JSON.stringify(o)); } catch {} }
   function rtReply() { const s = LRT.S; if (!s) return; if (!s.respActive) rtSend({ type: "response.create" }); else s.replyAfter = true; }
 
@@ -5630,6 +5784,17 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (a.quand === "maintenant" || !a.quand) j.maintenant = { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: rtWMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) };
       return j;
     }
+    if (name === "grimace") {   // v94 : instantané, sur l'iPad
+      const t = grimDo(String(a.type || "au_hasard"));
+      const s = LRT.S; if (s) { s.log.grim = (s.log.grim || 0) + 1; rtLine(s, "info", "Grimace : " + t); }
+      return { ok: true, faite: t };
+    }
+    if (name === "devinette") {   // v93
+      const s = LRT.S, p = currentProfile();
+      const x = await dvPick(p || { id: "?", age: 9 }, a.genre);
+      if (s) { dvEnd(s); s.riddle = { id: x.id, g: x.g, q: x.q, a: x.a, h: x.h, k: x.k, tries: 0, hinted: false, at: Date.now() }; s.log.dvAsked = (s.log.dvAsked || 0) + 1; rtLine(s, "info", "Devinette n°" + x.id + " (" + x.g + ")"); }
+      return { question: x.q, consigne: "Pose cette " + (x.g === "blague" ? "blague" : "devinette") + " avec tes mots, puis ARRÊTE-TOI et attends. Tu ne connais pas la réponse : n'en donne aucune, ni indice." };
+    }
     if (name === "se_souvenir" || name === "retenir") {   // v89 : mémoire (fonction leo-memory)
       const s = LRT.S, pid = s && s.mem && s.mem.pid;
       if (!pid || !memToken()) return { souvenirs: [], consigne: "Tu ne trouves rien : dis simplement que tu ne t'en souviens pas." };
@@ -5647,8 +5812,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (name === "se_souvenir") s.memT0 = performance.now();   // v89 : mesure recherche → voix
     s.tools[id] = rtTool(name, args).catch((e) => ({ erreur: (e && e.message) || String(e), consigne: "Dis simplement que tu n'arrives pas à avoir l'info pour l'instant." }));
   }
-  async function rtFinishTools(calls) {
+  async function rtFinishTools(calls, spoke) {
     const s = LRT.S;
+    // v94 : une grimace accompagne la parole → on renvoie juste « ok », sans relancer Léo s'il a déjà parlé
+    const grims = calls.filter((c) => c.name === "grimace");
+    if (grims.length) {
+      const outs = await Promise.all(grims.map((c) => s.tools[c.call_id] || rtTool(c.name, c.arguments)));
+      grims.forEach((c, k) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(outs[k]) } }));
+      calls = calls.filter((c) => c.name !== "grimace");
+      if (!calls.length) { if (!spoke) rtReply(); else LRT.face = "listening"; return; }
+    }
     // v86 : « se_taire » = la phrase n'était pas pour Léo (on se parle entre nous) → il ne dit rien
     const silent = calls.filter((c) => c.name === "se_taire");
     if (silent.length && s.mem) { s.mem.pend = []; s.mem.dropUntil = performance.now() + 1500; }   // v89 : ce qui n'était pas pour Léo n'est jamais mémorisé (même si son texte arrive juste après)
@@ -5691,6 +5864,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     switch (ev.type) {
       case "input_audio_buffer.speech_started": {
         clearTimeout(s.replyTimer); s.replyTimer = null; R.lastActivity = Date.now();
+        if (s.riddle && s.riddle.abT) { clearTimeout(s.riddle.abT); s.riddle.abT = null; }   // v93 : quelqu'un reparle → on écoute la suite avant de donner la réponse
         if (s.greetPending) { s.B = null; break; }
         const B = s.B = { id: ev.item_id, duringLeo: s.leoSpeaking, confirmed: false, waiting: false, cancelledPending: false };
         if (s.respActive && !s.leoSpeaking) { rtSend({ type: "response.cancel" }); B.cancelledPending = true; }
@@ -5702,6 +5876,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const B = s.B;
         if (s.greetPending) { s.afterGreet = true; break; }
         if (B && B.id === ev.item_id && B.duringLeo && !B.confirmed) { clearTimeout(B.timer); B.waiting = true; B.fallback = setTimeout(() => rtIgnore(B), 1500); }
+        else if (s.riddle && Date.now() - s.riddle.at < 120000) {   // v93 : devinette en cours → la page lit d'abord la phrase (écho, bonne réponse, abandon…)
+          s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.dvItem = ev.item_id;
+          s.replyTimer = setTimeout(() => { if (LRT.S === s && s.dvItem === ev.item_id) { s.replyTimer = null; s.dvItem = null; rtReply(); } }, 4000);   // secours : pas de texte → comme avant
+          LRT.face = "listening";
+        }
         else { s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.replyTimer = setTimeout(() => { if (LRT.S === s) { s.replyTimer = null; rtReply(); } }, 250); LRT.face = "thinking"; }
         break;
       }
@@ -5719,6 +5898,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           else if (w.length <= 2) rtIgnore(B);
           else { rtConfirm(B); rtReply(); }
         }
+        if (s.dvItem && s.dvItem === ev.item_id) { s.dvItem = null; clearTimeout(s.replyTimer); s.replyTimer = null; if (!dvHeard(s, ev.item_id, tx)) rtReply(); }   // v93
         if (tx && !s.blips.has(ev.item_id)) { rob("robotHeard").textContent = "« " + tx + " »"; rtLine(s, "PERSONNE", tx); if (s.mem && s.mem.on && !(performance.now() < (s.mem.dropUntil || 0))) s.mem.pend.push(tx); }
         break;
       }
@@ -5750,7 +5930,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         break;
       }
       case "response.function_call_arguments.done":
-        rtStartTool(ev.call_id, ev.name, ev.arguments);
+        rtStartTool(ev.call_id, ev.name, ev.arguments);   // v94 : « grimace » s'exécute ici, tout de suite
         if (ev.name !== "se_taire") s.log.tools.push(ev.name);
         break;
       case "response.done": {
@@ -5761,7 +5941,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           s.greetPending = false;
           if (r.status === "cancelled" && !s.greetRetried) { s.greetRetried = true; s.greetPending = true; s.greetId = null; rtSend({ type: "response.create", response: { instructions: s.greeting } }); }
           else if (s.afterGreet) { s.afterGreet = false; s.replyAfter = false; rtSend({ type: "response.create" }); }
-        } else if (calls.length) { LRT.face = "thinking"; rtFinishTools(calls); }
+        } else if (calls.length) { LRT.face = "thinking"; rtFinishTools(calls, (r.output || []).some((o) => o && o.type === "message")); }
         else if (s.replyAfter) { s.replyAfter = false; rtSend({ type: "response.create" }); }
         else if (s.queuedGreet) { const g = s.queuedGreet; s.queuedGreet = null; rtSend({ type: "response.create", response: { instructions: g } }); }
         else if (!s.leoSpeaking && LRT.face === "thinking" && r.status !== "completed") LRT.face = "listening";
@@ -5917,6 +6097,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
+      "Grimaces : " + (l.grim || 0) + " · " +
+      "Devinettes : " + (l.dvAsked ? l.dvAsked + " posée(s) · " + (l.dvOk || 0) + " trouvée(s) · " + (l.dvGiveUp || 0) + " langue au chat · " + (l.dvEcho || 0) + " répétition(s) ignorée(s)" : "aucune"),
       "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : "") + (SL ? (SL.auto ? " · démarrage AUTO sans toucher ✅" : SL.needTap ? " · toucher nécessaire au démarrage" : "") : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
       "", "--- Conversation (texte) ---"].concat(l.lines).join("\n");
