@@ -538,7 +538,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v142</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v143</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -749,7 +749,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v142</p>
+        <p class="note" style="text-align:center">Léo v143</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -5772,6 +5772,18 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     return d;
   }
   const rtWords = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  /* v143 : ce qui ne mérite pas de réponse : rien d'audible, l'écho de Léo, une phrase fantôme, ou quelqu'un qui réfléchit (« euh… attends ») */
+  const RT_GHOST = /sous-titr|amara\.org|merci d'avoir regard|abonnez-vous|n'oubliez pas de vous abonner|à la prochaine vidéo/i;
+  const RT_THINK = new Set(["euh", "heu", "hum", "hmm", "mmh", "bah", "ben", "attends", "attend", "attendez", "minute", "je", "reflechis", "reflechit", "laisse", "moi", "reflechir", "alors", "euuh", "heuu"]);
+  const RT_HESIT = new Set(["euh", "heu", "hum", "hmm", "mmh", "euuh", "heuu", "attends", "attend", "attendez", "reflechis", "reflechir"]);
+  function rtJunk(s, tx) {
+    const w = rtWords(tx);
+    if (!w.length) return "rien d'audible";
+    if (RT_GHOST.test(tx)) return "phrase fantôme";
+    if (w.length >= 3 && s.lastLeo && rtOverlap(w, rtWords(s.lastLeo)) >= 0.8) return "écho de Léo";
+    if (w.every((x) => RT_THINK.has(x)) && w.some((x) => RT_HESIT.has(x))) return "réfléchit";
+    return "";
+  }
   function rtOverlap(a, b) { if (!a.length) return 0; const B = new Set(b); return a.filter((x) => B.has(x)).length / a.length; }
   /* ================= v93 : devinettes — réserve sur la page, réponse JAMAIS donnée au modèle avant le bon moment ================= */
   const DV = { bank: null, loading: null };
@@ -5918,7 +5930,20 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     return x;
   }
   /* ================= fin v96 personnage mystère ================= */
-  function rtSend(o) { const s = LRT.S; try { if (s && s.dc && s.dc.readyState === "open") s.dc.send(JSON.stringify(o)); } catch {} }
+  function rtSend(o) {
+    const s = LRT.S;
+    try {
+      if (!s || !s.dc || s.dc.readyState !== "open") return;
+      if (o.type === "response.create") {   /* v143 : jamais deux réponses lancées en même temps (sinon Léo enchaîne deux réponses) */
+        if (s.respActive || (s.respPending && performance.now() - s.respPending < 4000)) {
+          if (o.response && o.response.instructions) s.queuedGreet = o.response.instructions; else s.replyAfter = true;
+          s.log.dblBlock = (s.log.dblBlock || 0) + 1; return;
+        }
+        s.respPending = performance.now();
+      }
+      s.dc.send(JSON.stringify(o));
+    } catch {}
+  }
   function rtReply() { const s = LRT.S; if (!s) return; if (!s.respActive) rtSend({ type: "response.create" }); else s.replyAfter = true; }
 
   // ---- outils : heure + météo (service gratuit Open-Meteo, sans clé) ----
@@ -6120,8 +6145,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     }
     throw Error("outil inconnu : " + name);
   }
+  const RT_GAMES = /^(pendu|calcul|animal|petit_bac|devinette|personnage)$/;
+  function rtGameMode(s, on) {   /* v143 : en jeu, Léo laisse le temps de réfléchir avant de répondre */
+    if (!s || !!s.gameSlow === on) return;
+    s.gameSlow = on;
+    rtSend({ type: "session.update", session: { type: "realtime", audio: { input: { turn_detection: { type: "semantic_vad", eagerness: on ? "low" : "auto", create_response: false, interrupt_response: false } } } } });
+    rtLine(s, "info", on ? "Mode jeu : Léo attend plus longtemps la fin des phrases" : "Fin du mode jeu");
+  }
   function rtStartTool(id, name, args) {
     const s = LRT.S; if (!s || !id || s.tools[id] || name === "se_taire") return;
+    if (RT_GAMES.test(name)) { LRT.gameAt = Date.now(); rtGameMode(s, true); clearTimeout(s.gameT); s.gameT = setTimeout(() => rtGameMode(s, false), 4 * 60e3); }
     if (name === "se_souvenir") s.memT0 = performance.now();   // v89 : mesure recherche → voix
     s.tools[id] = rtTool(name, args).catch((e) => ({ erreur: (e && e.message) || String(e), consigne: "Dis simplement que tu n'arrives pas à avoir l'info pour l'instant." }));
   }
@@ -6279,7 +6312,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           s.replyTimer = setTimeout(() => { if (LRT.S === s && s.dvItem === ev.item_id) { s.replyTimer = null; s.dvItem = null; rtReply(); } }, 4000);   // secours : pas de texte → comme avant
           LRT.face = "listening";
         }
-        else { s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.replyTimer = setTimeout(() => { if (LRT.S === s) { s.replyTimer = null; rtReply(); } }, 250); LRT.face = "thinking"; }
+        else {   /* v143 : on attend la phrase écrite (1,2 s max) : bruit, écho de Léo ou « euh… » ne le font plus repartir */
+          s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.genItem = ev.item_id;
+          s.replyTimer = setTimeout(() => { if (LRT.S === s && s.genItem === ev.item_id) { s.replyTimer = null; s.genItem = null; rtReply(); } }, 1200);
+          LRT.face = "thinking";
+        }
         break;
       }
       case "input_audio_buffer.committed":
@@ -6312,12 +6349,21 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           if (tvAddressed(tx)) rtReply();
           else { rtSend({ type: "conversation.item.delete", item_id: ev.item_id }); s.log.tvIgn = (s.log.tvIgn || 0) + 1; rtLine(s, "info", "Télé : phrase ignorée (musique ou conversation)"); LRT.face = "idle"; break; }
         }
+        if (s.genItem && s.genItem === ev.item_id) {   /* v143 */
+          s.genItem = null; clearTimeout(s.replyTimer); s.replyTimer = null;
+          const why = rtJunk(s, tx);
+          if (why) { s.log.junk = (s.log.junk || 0) + 1; rtLine(s, "info", "Phrase ignorée (" + why + ")"); if (why !== "réfléchit") rtSend({ type: "conversation.item.delete", item_id: ev.item_id }); LRT.face = "listening"; break; }
+          rtReply();
+        }
         if (s.dvItem && s.dvItem === ev.item_id) { s.dvItem = null; clearTimeout(s.replyTimer); s.replyTimer = null; if (!dvHeard(s, ev.item_id, tx)) rtReply(); }   // v93
         if (tx && !s.blips.has(ev.item_id)) { if (!s.leoSpeaking) { rob("robotHeard").textContent = "« " + tx + " »"; } /* v133 : pas réaffichée si Léo répond déjà */ rob("robotHeard").classList.remove("live"); rtLine(s, "PERSONNE", tx); if (s.mem && s.mem.on && !(performance.now() < (s.mem.dropUntil || 0))) s.mem.pend.push(tx); }
         break;
       }
+      case "error":   /* v143 : une demande refusée ne bloque plus la suite */
+        s.respPending = 0;
+        break;
       case "response.created":
-        s.respActive = true; s.curResp = ev.response && ev.response.id;
+        s.respActive = true; s.respPending = 0; s.curResp = ev.response && ev.response.id;
         if (s.greetPending && !s.greetId) s.greetId = s.curResp;
         s.text = "";
         break;
@@ -6892,6 +6938,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (!SL) return false;
     if (!slOn() || !rtOn() || SL.on || (SL.starting && Date.now() - SL.startAt < 8000) || LRT.active || LRT.waking || document.hidden || !R.on) return false;
     SL.starting = true; SL.startAt = Date.now(); earSet("⏳");
+    let myNode = null;
     try {
       const pm = slModel();   // v112 : le modèle se charge EN MÊME TEMPS que le micro s'ouvre
       // v92 : le MICRO D'ABORD. Quand la page capte déjà le micro (autorisation « Toujours » du site),
@@ -6916,7 +6963,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       SL.rec = null;
       SL.src = SL.ctx.createMediaStreamSource(SL.stream);
       SL.node = SL.ctx.createScriptProcessor(2048, 1, 1);
-      const node = SL.node;
+      const node = SL.node; myNode = node;
       node.onaudioprocess = (ev) => {
         if (SL.node !== node) return;
         const t = performance.now(), d = ev.inputBuffer.getChannelData(0);
@@ -6943,7 +6990,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (!LRT.active && !LRT.waking) { LRT.face = "listening"; earSet("👂"); robotStatus(""); }
       return true;
     } catch (e) {
-      SL.err = e.message || String(e); SL.errName = (e && e.name) || ""; SL.fails = (SL.fails || 0) + 1; slStop();
+      SL.err = e.message || String(e); SL.errName = (e && e.name) || "";
+      if ((myNode && SL.node !== myNode) || LRT.active || LRT.waking) { if (myNode && SL.node === myNode) slStop(); earSet(""); return false; }   /* v143 : la conversation a pris le relais : pas d'erreur affichée, le chargement continue en fond */
+      SL.fails = (SL.fails || 0) + 1; slStop();
       robotStatus("Touche mon visage pour me parler ! (réveil « Salut Léo » indisponible : " + SL.err + ")");
       if (/NotAllowed|Timeout|Security|Abort/.test(SL.errName)) { SL.needTap = true; earSet("👆"); hfAskTap("Touche l’écran une fois pour que je puisse t’entendre. (Pour ne plus avoir à toucher : Safari › aA › Réglages du site web › Micro › Autoriser.)"); }
       else earSet("⚠️");
@@ -7113,9 +7162,13 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (!r) { LRT.gaze = null; FACE.streak = 0; return; }
         faceGaze(r, FACE.video);
         const id = faceMatch(r.descriptor);
-        if (!id || id === activeId) { FACE.streak = 0; return; }
+        const now = Date.now();
+        if (!id || id === activeId) { FACE.streak = 0; if (id) FACE.curSeen = now; return; }
         FACE.streak = FACE.cand === id ? FACE.streak + 1 : 1; FACE.cand = id;
-        if (FACE.streak >= 2) { FACE.streak = 0; whoSwitch(id); rtSwitch(); }   // v87 : nouvelle session propre
+        /* v143 : on change de personne seulement si l'autre est vraiment parti : pas vu depuis 20 s, pas de jeu en cours,
+           personne ne parle depuis 10 s, et le nouveau visage est vu 6 s de suite. Sinon deux enfants devant Léo cassaient la partie. */
+        const S = LRT.S, calme = !(S && (S.leoSpeaking || S.respActive)) && now - (R.lastActivity || 0) > 10000;
+        if (FACE.streak >= 4 && now - (FACE.curSeen || 0) > 20000 && now - (LRT.gameAt || 0) > 4 * 60e3 && calme) { FACE.streak = 0; whoSwitch(id); rtSwitch(); }
       } catch {} finally { FACE.busy = false; }
     }, 1500);
   }
