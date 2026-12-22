@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v123</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v124</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -6527,6 +6527,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   var SL_BASE = new URL("test-reveil/", location.href).href;   // var : utilisable même si le mode robot s'ouvre avant cette ligne
   var SL_MODEL = SL_BASE + "vosk-model-small-fr-0.22.tar.gz", SL_CACHE = "leo-reveil-modele-v1";   // même cache que la page de test
   var SL_RE = /\bsalut\s+l[ée]o\b/;
+  var SL_APP = (function () { try { return navigator.standalone === true || matchMedia("(display-mode: standalone)").matches; } catch { return false; } })();   // v124
   var SL = { model: null, loading: null, ctx: null, stream: null, src: null, node: null, rec: null, on: false, ring: [],
     voiced: false, voiceStart: 0, lastVoiceEnd: 0, noise: 0.004, lastWake: 0, firstP: null, info: null, err: "" };
   function slOn() { try { return localStorage.getItem("leo_salut_leo_v91") !== "0"; } catch { return true; } }   // activé par défaut
@@ -6571,7 +6572,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (!t || !SL_RE.test(t)) return;
       const w = (r.result || []).filter((x) => /^(salut|l[ée]o)$/.test(x.word));
       const c = w.length ? Math.min(...w.map((x) => x.conf)) : 0;
-      if (c >= 0.6) slWake(c);
+      if (c >= (SL_APP ? 0.5 : 0.6)) slWake(c);   // v124 : dans l'app de l'écran d'accueil le son arrive plus faible → seuil un peu plus bas
     });
     SL.rec = rec;
   }
@@ -6586,7 +6587,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       // Safari laisse démarrer le son sans toucher l'écran → Léo est prêt dès l'ouverture.
       if (SL.held) { SL.stream = SL.held; SL.held = null; }
       if (!SL.stream || !SL.stream.active) {   // v114 : jamais bloqué indéfiniment si Safari attend un toucher pour le micro
-        const gum = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        // v124 : dans l'app de l'écran d'accueil, le filtre « appel téléphonique » d'iOS écrase la voix lointaine :
+        // l'oreille (qui n'écoute que quand Léo se tait) s'en passe et garde seulement le gain automatique
+        const gum = navigator.mediaDevices.getUserMedia({ audio: SL_APP ? { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
         let late = false;
         gum.then((st) => { if (late) try { st.getTracks().forEach((t) => t.stop()); } catch {} }).catch(() => {});
         SL.stream = await Promise.race([gum, new Promise((_, ko) => setTimeout(() => { late = true; const e = Error("Safari attend un toucher pour le micro"); e.name = "Timeout"; ko(e); }, 5000))]);
