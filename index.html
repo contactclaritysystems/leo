@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v126</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v127</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -843,6 +843,7 @@
           <div id="tvList"></div>
           <div id="tvSt" style="margin-top:8px"></div>
           <span id="tvMsg" class="note"></span>
+          <label class="row" style="margin-top:10px"><input type="checkbox" id="tvNear"> 📍 Léo est dans la même pièce que la télé : pendant la musique, il ignore les paroles des chansons (sinon, laisse décoché)</label>
         </div>
         <div class="card">
           <h3>👀 Léo reconnaît les visages</h3>
@@ -5908,7 +5909,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       let d;
       try { d = await tvCall({ action: "command", what: String(a.action || ""), recherche: String(a.recherche || "").slice(0, 120), tele: String(a.tele || "").slice(0, 40), fois: Math.max(1, Math.min(10, Number(a.fois) || 1)), enfant }); }   // v101 : fois
       catch (e) { const m = (e && e.message) || "la télé ne répond pas"; if (s) rtLine(s, "info", "Télé : échec — " + m); return { erreur: m, consigne: "Ça n'a PAS marché : ne dis surtout pas que c'est fait. Explique le problème en une phrase simple : " + m + "." }; }   // v123
-      if (s) { if (["mettre", "reprendre", "suivante", "precedente"].includes(a.action)) s.tvOn = true; else if (["pause", "stop", "eteindre"].includes(a.action)) s.tvOn = false; }   // v100
+      if (s && tvNear()) { if (["mettre", "reprendre", "suivante", "precedente"].includes(a.action)) s.tvOn = true; else if (["pause", "stop", "eteindre"].includes(a.action)) s.tvOn = false; }   // v100 (v127 : seulement si Léo est dans la même pièce que la télé)
       // v102 : Léo annonce le titre court (« C'est bon, j'ai mis : Cœur blanc ! »), aussi pour suivante / précédente
       let court = "";
       if (a.action === "mettre" && Array.isArray(d.file)) { LRT.tvFile = d.file; LRT.tvIdx = 0; court = d.titre_court || d.file[0] || ""; }
@@ -6927,6 +6928,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
 
   /* ================= v95 : télés (fonction Supabase leo-tv, aucune clé dans la page) ================= */
   const TV_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-tv";
+  function tvNear() { try { return localStorage.getItem("leo_tv_near_v127") === "1"; } catch { return false; } }   // v127 : décoché par défaut
+  document.addEventListener("change", (e) => { if (e.target && e.target.id === "tvNear") { try { localStorage.setItem("leo_tv_near_v127", e.target.checked ? "1" : "0"); } catch {} } });
+  setTimeout(() => { const c = document.getElementById("tvNear"); if (c) c.checked = tvNear(); }, 0);
   const WEB_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-web";   // v109
   async function tvCall(body) {
     const r = await fetch(TV_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(Object.assign({ token: memToken() }, body)) });
