@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v128</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v129</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -5996,6 +5996,29 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
 
   // ---- interruptions : il faut de vrais mots pour couper Léo ----
+  // v129 : « STOP » = Léo se tait et n'écoute plus que son prénom ; « Léo » = il reprend, sans rien perdre de la conversation
+  function isMute(tx) {
+    const w = rtWords(tx); if (!w.length || w.length > 7) return false;
+    if (w.includes("leo") && w.length > 2) return false;   // « Léo, stop la musique » = une demande, pas « tais-toi »
+    const t = " " + w.join(" ") + " ";
+    return /\b(stop|stoppe|chut|silence|tais toi|taisez vous|tais-toi|arrete de parler|arretez de parler|on parle entre nous|entre nous|laisse nous parler|laisse nous)\b/.test(t) || w.join(" ") === "arrete";
+  }
+  function isWake(tx) { const w = rtWords(tx); return w.includes("leo") || w.includes("leon") || w.includes("lea") || w.includes("leau"); }
+  function rtMute(s) {
+    if (!s || s.muted) return;
+    s.muted = true; s.log.mute = (s.log.mute || 0) + 1;
+    if (s.respActive) rtSend({ type: "response.cancel" });
+    if (s.leoSpeaking) { rtSend({ type: "output_audio_buffer.clear" }); if (s.itemId && s.aStart) rtSend({ type: "conversation.item.truncate", item_id: s.itemId, content_index: 0, audio_end_ms: Math.max(0, Math.round(performance.now() - s.aStart)) }); }
+    clearTimeout(s.replyTimer); s.replyTimer = null;
+    if (s.mem) { s.mem.pend = []; s.mem.dropUntil = performance.now() + 1500; }
+    earSet("🤫"); LRT.face = "idle"; rtLine(s, "info", "Léo se tait (« stop ») : il attend qu'on l'appelle « Léo »");
+  }
+  function rtUnmute(s) {
+    if (!s || !s.muted) return;
+    s.muted = false; earSet("");
+    rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE : on t'avait dit stop, et on vient de t'appeler « Léo ». Ce qui a été dit entre-temps ne t'était pas adressé. Réponds seulement à la dernière phrase, celle où on t'appelle, en tenant compte de toute la conversation." }] } });
+    rtLine(s, "info", "Léo reprend (on l'a appelé)");
+  }
   function rtConfirm(B) {
     const s = LRT.S; if (!s || B.confirmed || s.B !== B) return;
     if (B.duringLeo) s.log.cut++;
@@ -6029,6 +6052,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       case "input_audio_buffer.speech_stopped": {
         const B = s.B;
         if (s.greetPending) { s.afterGreet = true; break; }
+        if (s.muted) { clearTimeout(s.replyTimer); s.replyTimer = null; s.muteItem = ev.item_id; LRT.face = "idle"; break; }   // v129 : il se tait, on lit d'abord la phrase
         if (B && B.id === ev.item_id && B.duringLeo && !B.confirmed) { clearTimeout(B.timer); B.waiting = true; B.fallback = setTimeout(() => rtIgnore(B), 1500); }
         else if (s.tvOn) {   // v100 : télé en marche → on lit d'abord la phrase ; pas de texte = musique → silence
           s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.tvItem = ev.item_id;
@@ -6048,6 +6072,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         break;
       case "conversation.item.input_audio_transcription.completed": {
         const tx = String(ev.transcript || "").trim(), B = s.B;
+        if (s.muted) {   // v129 : en silence, seule une phrase avec « Léo » le réveille
+          if (tx) { rob("robotHeard").textContent = "« " + tx + " »"; rob("robotHeard").classList.remove("live"); }
+          if (s.muteItem === ev.item_id) { s.muteItem = null; if (isWake(tx) && !isMute(tx)) { rtUnmute(s); rtReply(); } }
+          break;
+        }
+        if (tx && isMute(tx)) {   // v129 : « stop », « chut », « on parle entre nous »… → il se tait (et coupe sa phrase s'il parlait)
+          if (B && B.id === ev.item_id && B.waiting) { clearTimeout(B.fallback); rtConfirm(B); }
+          rtMute(s); rob("robotHeard").textContent = "« " + tx + " »"; rob("robotHeard").classList.remove("live");
+          break;
+        }
         if (B && B.id === ev.item_id && B.waiting) {
           clearTimeout(B.fallback);
           const w = rtWords(tx);
