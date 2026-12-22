@@ -600,7 +600,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v148</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v149</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -813,7 +813,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v148</p>
+        <p class="note" style="text-align:center">Léo v149</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -6215,7 +6215,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const choix = (Array.isArray(a.choix) ? a.choix : []).map((c) => String(c).replace(/^\s*[A-Ca-c]\s*[).:\-–]\s*/, "").trim()).filter(Boolean).slice(0, 3);
         if (choix.length < 2) return { erreur: "il faut 3 choix", consigne: "Rappelle l'outil quiz action question avec exactement 3 choix." };
         if (!Q || Q.n >= 10) Q = LRT.quiz = { n: 0, pts: 0, res: [], theme: String(a.theme || "").slice(0, 30) };
-        Q.n++; Q.at = Date.now(); Q.choix = choix; Q.bonne = Math.max(0, Math.min(choix.length - 1, Number(a.bonne) || 0)); Q.q = String(a.question || "").replace(/^\s*question\s*\d+\s*(\/|sur)\s*\d+\s*[:.\-–]?\s*/i, "").replace(/\s*(choix|options?)\s*:.*$/i, "").trim().slice(0, 200); Q.answered = false;
+        if (Q.n === 0 || Q.answered) Q.n = Q.res.length + 1;   /* v149 : une question pas encore répondue est remplacée, jamais comptée deux fois */
+        Q.at = Date.now(); Q.choix = choix; Q.bonne = Math.max(0, Math.min(choix.length - 1, Number(a.bonne) || 0)); Q.q = String(a.question || "").replace(/^\s*(question\s*(n°|numéro)?\s*\d+\s*((\/|sur)\s*\d+)?|\d+\s*(\/|sur)\s*\d+)\s*[:.\-–,]?\s*/i, "").replace(/\s*(choix|options?)\s*:.*$/i, "").trim().slice(0, 200); Q.answered = false;
         if (a.theme) Q.theme = String(a.theme).slice(0, 30);
         LRT.nextGame = null; quizShow();
         const dire = "Question " + Q.n + " : " + Q.q + (Q.q.endsWith("?") ? "" : " ?") + " " + choix.map((c, i) => (i === choix.length - 1 ? "ou " : "") + "ABC"[i] + " : " + c).join(", ") + " ?";
@@ -6342,7 +6343,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       return { juste, fin: true, points: pts, sur: 10, dire: (juste ? "Bravo, c'est ça ! " : "Raté, c'était " + bon + ". ") + "C'est fini : tu as " + pts + " point" + (pts > 1 ? "s" : "") + " sur 10" + (mieux ? ", c'est un nouveau record !" : " !"), consigne: "Dis EXACTEMENT « dire », puis propose un autre quiz." };
     }
     LRT.nextGame = { kind: "quiz", at: Date.now() };
-    return { juste, points: Q.pts, numero: Q.n, dire: juste ? "Bravo, c'est " + bon + " !" : "Raté ! La bonne réponse était " + bon + ".", consigne: "Dis EXACTEMENT « dire », puis appelle TOUT DE SUITE l'outil quiz action question pour la question " + (Q.n + 1) + " (ne demande PAS si on continue)." };
+    return { juste, points: Q.pts, numero: Q.n, dire: juste ? "Bravo, c'est " + bon + " !" : "Raté ! La bonne réponse était " + bon + ".", consigne: "Dis EXACTEMENT « dire », puis ARRÊTE-TOI : ne pose PAS la question suivante, la page te la demandera dans 2 secondes." };
   }
   function quizKey(i) {
     const Q = LRT.quiz; if (!Q || Q.answered) return;
@@ -6350,7 +6351,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (LRT.active && S && S.dcOpen) {
       if (S.muted) rtUnmute(S);
       rtLine(S, "PERSONNE", "(touche la réponse " + "ABC"[i] + " sur l'écran)");
-      rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE (quiz) : on vient de TOUCHER la réponse " + "ABC"[i] + " sur l'écran. C'est déjà compté, n'appelle PAS quiz action reponse. Dis EXACTEMENT : « " + r.dire + " »" + (r.fin ? " puis propose un autre quiz." : " puis appelle TOUT DE SUITE l'outil quiz action question pour la question suivante.") }] } });
+      rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE (quiz) : on vient de TOUCHER la réponse " + "ABC"[i] + " sur l'écran. C'est déjà compté, n'appelle PAS quiz action reponse. Dis EXACTEMENT : « " + r.dire + " »" + (r.fin ? " puis propose un autre quiz." : " puis ARRÊTE-TOI (la page te demandera la question suivante).") }] } });
       if (S.respActive) rtSend({ type: "response.cancel" });
       rtReply();
     }
@@ -6360,7 +6361,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const N = LRT.nextGame; if (!N || !s || LRT.S !== s || s.muted || s.respActive || s.leoSpeaking) return;
     if (Date.now() - N.at > 60000) { LRT.nextGame = null; return; }
     LRT.nextGame = null;
-    const t = N.kind === "quiz" ? "Pose TOUT DE SUITE la question suivante du quiz (outil quiz action question), sans demander si on continue." : "Pose TOUT DE SUITE le calcul suivant (outil calcul action question).";
+    if (N.kind === "quiz" && !(LRT.quiz && LRT.quiz.answered)) return;   /* v149 : déjà une nouvelle question → rien */
+    const t = N.kind === "quiz" ? "Pose maintenant la question " + ((LRT.quiz && LRT.quiz.n || 0) + 1) + " du quiz (outil quiz action question, même thème, adaptée à l'âge), sans demander si on continue et sans la numéroter dans le texte de la question." : "Pose TOUT DE SUITE le calcul suivant (outil calcul action question).";
     rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE : " + t }] } });
     rtLine(s, "info", "Jeu : la page relance la question suivante"); rtReply();
   }
@@ -6666,7 +6668,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         s.stopAt = 0;
         break;
       case "output_audio_buffer.stopped":
-        if (LRT.nextGame) setTimeout(() => gameNextKick(s), 900);   /* v148 */
+        if (LRT.nextGame) setTimeout(() => gameNextKick(s), LRT.nextGame.kind === "quiz" ? 2500 : 900);   /* v148 (v149 : 2,5 s pour voir la réponse du quiz) */
       case "output_audio_buffer.cleared":
         s.leoSpeaking = false; if (LRT.face === "speaking") LRT.face = "listening"; R.lastActivity = Date.now();
         break;
