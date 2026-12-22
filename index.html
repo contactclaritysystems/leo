@@ -600,7 +600,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v154</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v155</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -813,7 +813,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v154</p>
+        <p class="note" style="text-align:center">Léo v155</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -6243,15 +6243,45 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (s) { s.log.jeux = (s.log.jeux || 0) + 1; rtLine(s, "info", "Quiz : " + (a.action || "?") + (a.reponse_donnee ? " « " + a.reponse_donnee + " »" : "")); }
       let Q = LRT.quiz && Date.now() - LRT.quiz.at < 15 * 60e3 ? LRT.quiz : null;
       if (a.action === "question") {
-        const choix = (Array.isArray(a.choix) ? a.choix : []).map((c) => String(c).replace(/^\s*[A-Ca-c]\s*[).:\-–]\s*/, "").trim()).filter(Boolean).slice(0, 3);
-        if (choix.length < 2) return { erreur: "il faut 3 choix", consigne: "Rappelle l'outil quiz action question avec exactement 3 choix." };
-        if (!Q || Q.n >= 10) Q = LRT.quiz = { n: 0, pts: 0, res: [], theme: String(a.theme || "").slice(0, 30) };
-        if (Q.n === 0 || Q.answered) Q.n = Q.res.length + 1;   /* v149 : une question pas encore répondue est remplacée, jamais comptée deux fois */
-        Q.at = Date.now(); Q.choix = choix; Q.bonne = Math.max(0, Math.min(choix.length - 1, Number(a.bonne) || 0)); Q.q = String(a.question || "").replace(/^\s*(question\s*(n°|numéro)?\s*\d+\s*((\/|sur)\s*\d+)?|\d+\s*(\/|sur)\s*\d+)\s*[:.\-–,]?\s*/i, "").replace(/\s*(choix|options?)\s*:.*$/i, "").trim().slice(0, 200); Q.answered = false;
-        if (a.theme) Q.theme = String(a.theme).slice(0, 30);
+        /* v155 : les 10 questions sont préparées d'un coup par un modèle plus fiable (fonction leo-web) ; Léo ne fait que les lire */
+        const nt = (t) => rtWords(t).join(" "), theme = String(a.theme || (Q && Q.theme) || "culture générale").slice(0, 40);
+        const memeTheme = Q && Q.theme && nt(Q.theme) === nt(theme);
+        if (!Q || Q.n >= 10 || !memeTheme || Q.pid !== (p && p.id)) Q = LRT.quiz = { n: 0, pts: 0, res: [], theme, pid: p && p.id, list: null, at: Date.now() };
+        if (!Q.list && Q.loading) await Q.loading;   /* déjà en préparation : on attend la même */
+        if (!Q.list) {
+          let fini; Q.loading = new Promise((r) => (fini = r));
+          gameShow("⏳", "Je prépare tes questions…", { titre: "❓ Quiz · " + theme, cls: "gq" });
+          const VK = "leo_quiz_vus_v155_" + ((p && p.id) || "x") + "_" + nt(theme).slice(0, 30);
+          let vus = []; try { vus = JSON.parse(localStorage.getItem(VK) || "[]"); } catch {}
+          try {
+            const r = await fetch(WEB_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ token: memToken(), action: "quiz", theme, age, deja: vus.slice(-25) }) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || d.error || !Array.isArray(d.questions) || !d.questions.length) throw Error(d.error || "erreur " + r.status);
+            Q.list = d.questions; Q.vk = VK;
+            if (s) rtLine(s, "info", "Quiz « " + theme + " » : " + d.questions.length + " questions préparées");
+          } catch (e) {
+            if (s) rtLine(s, "info", "Quiz : préparation impossible (" + ((e && e.message) || e) + ")");
+            Q.list = [];   /* secours : on prend la question de Léo si elle est correcte */
+          }
+          fini(); Q.loading = null;
+        }
+        let item = null;
+        if (Q.list && Q.list.length) {
+          const k = Q.res.length;   /* question non répondue = la même est reposée */
+          if (k >= Q.list.length) { LRT.quiz = null; return { fin: true, consigne: "Le quiz est fini : annonce le score et propose un autre thème." }; }
+          item = Q.list[k];
+        } else {
+          const ch = (Array.isArray(a.choix) ? a.choix : []).map((c) => String(c).replace(/^\s*[A-Ca-c]\s*[).:\-–]\s*/, "").trim()).filter(Boolean).slice(0, 3);
+          if (ch.length !== 3 || ch.some((c) => /\?\s*$/.test(c) || c.split(/\s+/).length > 7)) return { erreur: "choix incorrects", consigne: "Les 3 choix doivent être des RÉPONSES courtes (1 à 4 mots), pas des questions. Rappelle l'outil quiz action question correctement." };
+          item = { question: String(a.question || ""), choix: ch, bonne: Math.max(0, Math.min(2, Number(a.bonne) || 0)) };
+        }
+        const choix = item.choix;
+        Q.n = Q.res.length + 1;   /* v149 : une question pas encore répondue est remplacée, jamais comptée deux fois */
+        Q.at = Date.now(); Q.choix = choix; Q.bonne = item.bonne; Q.expl = item.explication || ""; Q.q = String(item.question || "").replace(/^\s*(question\s*(n°|numéro)?\s*\d+\s*((\/|sur)\s*\d+)?|\d+\s*(\/|sur)\s*\d+)\s*[:.\-–,]?\s*/i, "").replace(/\s*(choix|options?)\s*:.*$/i, "").trim().slice(0, 200); Q.answered = false;
+        if (Q.vk) { try { const v = JSON.parse(localStorage.getItem(Q.vk) || "[]"); if (!v.includes(Q.q)) v.push(Q.q); localStorage.setItem(Q.vk, JSON.stringify(v.slice(-120))); } catch {} }
         LRT.nextGame = null; quizShow();
         const dire = "Question " + Q.n + " : " + Q.q + (Q.q.endsWith("?") ? "" : " ?") + " " + choix.map((c, i) => (i === choix.length - 1 ? "ou " : "") + "ABC"[i] + " : " + c).join(", ") + " ?";
-        return { numero: Q.n, sur: 10, age_joueur: age, dire, consigne: "Dis EXACTEMENT la phrase « dire », puis attends la réponse." };
+        return { numero: Q.n, sur: Math.min(10, (Q.list && Q.list.length) || 10), age_joueur: age, dire, consigne: "Dis EXACTEMENT la phrase « dire » (n'invente pas d'autres choix), puis attends la réponse." };
       }
       if (!Q || !Q.choix || Q.answered) return { consigne: "Pose d'abord une question avec l'outil quiz action question." };
       const rr = rtWords(a.reponse_donnee || ""), lettre = rr.find((w) => /^[abc]$/.test(w));
@@ -6366,12 +6396,12 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     Q.answered = true; const juste = k === Q.bonne; if (juste) Q.pts++; Q.res.push(juste ? 1 : 0); Q.at = Date.now();
     quizShow(k);
     const bon = "ABC"[Q.bonne] + " : " + Q.choix[Q.bonne];
-    if (Q.n >= 10) {
+    if (Q.n >= Math.min(10, (Q.list && Q.list.length) || 10)) {
       const key = "leo_quiz_record_v148_" + ((currentProfile() || {}).id || "x"); let rec = 0; try { rec = Number(localStorage.getItem(key) || 0); } catch {}
       const mieux = Q.pts > rec; if (mieux) try { localStorage.setItem(key, String(Q.pts)); } catch {}
-      const pts = Q.pts; LRT.quiz = null; LRT.nextGame = null;
-      setTimeout(() => { gameShow((mieux ? "🏆 " : "🏁 ") + pts + "/10", mieux ? "NOUVEAU RECORD !" : "Bravo pour ce quiz !", { titre: "❓ Quiz terminé", fx: mieux ? "win party" : "win", dots: { n: 10, r: Q.res } }); gameHideLater(15000); }, 2500);
-      return { juste, fin: true, points: pts, sur: 10, dire: (juste ? "Bravo, c'est ça ! " : "Raté, c'était " + bon + ". ") + "C'est fini : tu as " + pts + " point" + (pts > 1 ? "s" : "") + " sur 10" + (mieux ? ", c'est un nouveau record !" : " !"), consigne: "Dis EXACTEMENT « dire », puis propose un autre quiz." };
+      const pts = Q.pts, tot = Math.min(10, (Q.list && Q.list.length) || 10); LRT.quiz = null; LRT.nextGame = null;   /* v155 */
+      setTimeout(() => { gameShow((mieux ? "🏆 " : "🏁 ") + pts + "/" + tot, mieux ? "NOUVEAU RECORD !" : "Bravo pour ce quiz !", { titre: "❓ Quiz terminé", fx: mieux ? "win party" : "win", dots: { n: 10, r: Q.res } }); gameHideLater(15000); }, 2500);
+      return { juste, fin: true, points: pts, sur: tot, dire: (juste ? "Bravo, c'est ça ! " : "Raté, c'était " + bon + ". ") + "C'est fini : tu as " + pts + " point" + (pts > 1 ? "s" : "") + " sur " + tot + (mieux ? ", c'est un nouveau record !" : " !"), consigne: "Dis EXACTEMENT « dire », puis propose un autre quiz." };
     }
     LRT.nextGame = { kind: "quiz", at: Date.now() };
     return { juste, points: Q.pts, numero: Q.n, dire: juste ? "Bravo, c'est " + bon + " !" : "Raté ! La bonne réponse était " + bon + ".", consigne: "Dis EXACTEMENT « dire », puis ARRÊTE-TOI : ne pose PAS la question suivante, la page te la demandera dans 2 secondes." };
