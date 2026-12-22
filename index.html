@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v121</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v122</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -6124,9 +6124,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       s.audio = document.createElement("audio"); s.audio.autoplay = true; s.audio.setAttribute("playsinline", ""); document.body.append(s.audio);
       // v118 : on reprend le micro déjà ouvert par l'oreille (pas de 2e demande qui peut bloquer, surtout dans l'app de l'écran d'accueil)
       LRT.step = "micro";
-      const held = typeof SL !== "undefined" && SL && SL.held && SL.held.active ? SL.held : null;
-      if (held) { try { s.mic = held.clone(); } catch { s.mic = null; } }
-      if (!s.mic) s.mic = await Promise.race([navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), new Promise((_, ko) => setTimeout(() => ko(Error("le micro ne répond pas")), 6000))]);
+      // v122 : retour au micro propre de la conversation (la copie du micro de l'oreille entendait moins bien) ;
+      // la copie ne sert plus qu'en secours si l'iPad ne répond pas en 6 s
+      try { s.mic = await Promise.race([navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), new Promise((_, ko) => setTimeout(() => ko(Error("le micro ne répond pas")), 6000))]); }
+      catch (e) { const held = typeof SL !== "undefined" && SL && SL.held && SL.held.active ? SL.held : null; if (!held) throw e; s.mic = held; SL.held = null; clearTimeout(SL.heldT); }
       if (LRT.ac && LRT.ac.state !== "running") { try { await LRT.ac.resume(); } catch {} }   // v92 : micro ouvert → Safari autorise le son
       if (typeof slRelease === "function") slRelease();   // v92 : la conversation a son micro, on rend celui de l'oreille
       if (LRT.S !== s) return;
