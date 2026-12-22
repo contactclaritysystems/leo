@@ -318,6 +318,18 @@
   #gameBox .pclav button:disabled.ok { background: #14532d; color: #86efac; opacity: .55; }
   #gameBox .pclav button:disabled.ko { background: #450a0a; color: #fca5a5; opacity: .55; text-decoration: line-through; }
   #gameBox .pdites { font-size: 24px; }
+  #gameBox.quiz { width: min(760px, 90vw); padding: 14px 22px 12px; }
+  #gameBox .qq { color: #fff; font-size: 26px; font-weight: 800; line-height: 1.25; margin: 6px 4px 12px; }
+  #gameBox .qchoix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  #gameBox .qbtn { display: flex; align-items: center; gap: 10px; text-align: left; min-height: 58px; padding: 8px 12px; border-radius: 14px; border: 2px solid #475569; background: #1e293b; color: #f1f5f9; font: inherit; font-size: 19px; font-weight: 700; line-height: 1.15; }
+  #gameBox .qbtn b { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #facc15; color: #0b1324; font-size: 18px; }
+  #gameBox .qbtn:active { transform: scale(.96); border-color: #a78bfa; }
+  #gameBox .qbtn.good { background: #14532d; border-color: #22c55e; color: #dcfce7; animation: gbounce .5s; }
+  #gameBox .qbtn.good b { background: #22c55e; }
+  #gameBox .qbtn.bad { background: #450a0a; border-color: #ef4444; color: #fecaca; }
+  #gameBox .qbtn.bad b { background: #ef4444; color: #fff; }
+  #gameBox .qbtn:disabled { opacity: 1; }
+  #gameBox .qbtn:disabled:not(.good):not(.bad) { opacity: .45; }
   #gameBox .pendu { display: flex; align-items: center; gap: 18px; text-align: left; }
   #gameBox .pdroite { display: flex; flex-direction: column; gap: 8px; }
   #gameBox .pmot span { display: inline-block; min-width: 30px; text-align: center; margin: 0 3px; }
@@ -588,7 +600,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v147 · <span id="earDiag">oreilles : ?</span></p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v148</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -801,7 +813,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v147</p>
+        <p class="note" style="text-align:center">Léo v148</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -6111,6 +6123,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         let q, k = 0;
         do { q = calcGen(age); k++; } while (c.deja.has(q.txt) && k < 30);
         c.deja.add(q.txt); c.q = q; c.t0 = Date.now(); c.at = Date.now(); c.n++;
+        LRT.nextGame = null;
         gameShow(q.txt + " = ?", "Question " + c.n + "/10 · Score " + c.score, { titre: "🧮 Défi calcul", dots: { n: 10, r: c.res || [] }, chrono: true });
         return { question: q.dire, numero: c.n, sur: 10, consigne: "Pose ce calcul tout de suite, très court : « " + q.dire + " ? »" };
       }
@@ -6131,6 +6144,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         gameHideLater(15000);
         return Object.assign(out, { fin: true, temps_moyen: moy, nouveau_record: mieux, ancien_record: rec, consigne: "C'est fini : annonce le score sur 10 et le temps moyen" + (mieux ? ", et que c'est un NOUVEAU RECORD (bravo !)" : rec ? ", et le record à battre (" + rec.score + "/10)" : "") + ". Propose une revanche." });
       }
+      LRT.nextGame = { kind: "calcul", at: Date.now() };
       return Object.assign(out, { consigne: (juste ? "Dis « Bravo ! » (ou « Juste ! »)" : "Dis gentiment que c'était " + rep) + " en 3 mots, puis ENCHAÎNE tout de suite avec l'outil calcul action question." });
     }
     if (name === "petit_bac") {   // v106 : petit bac — lettre / syllabe + catégorie tirées par la page, adaptées à l'âge, sans répétition
@@ -6193,6 +6207,27 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const surTv = d.tele ? " sur la télé « " + d.tele + " »" : "";   // v123 : il dit sur quelle télé
       return Object.assign(d, { consigne: court ? "Dis seulement, joyeusement : « C'est bon, j'ai mis " + court + surTv + " ! » (ce titre court tel quel, rien de plus long)." : a.action === "mettre" ? "Dis en quelques mots ce que tu as mis." : a.action === "pub" ? "Dis juste « C'est fait ! ». (Si la pub reste, c'est que le bouton Ignorer n'est pas encore là : on pourra redemander dans quelques secondes — ne le dis que si on te dit que ça n'a pas marché.)" : "Confirme en deux ou trois mots." });
     }
+    if (name === "quiz") {   /* v148 : quiz tenu par la page — numéro, points, affichage, question suivante */
+      const s = LRT.S, p = currentProfile(), age = Number(p && p.age) || 9;
+      if (s) { s.log.jeux = (s.log.jeux || 0) + 1; rtLine(s, "info", "Quiz : " + (a.action || "?") + (a.reponse_donnee ? " « " + a.reponse_donnee + " »" : "")); }
+      let Q = LRT.quiz && Date.now() - LRT.quiz.at < 15 * 60e3 ? LRT.quiz : null;
+      if (a.action === "question") {
+        const choix = (Array.isArray(a.choix) ? a.choix : []).map((c) => String(c).replace(/^\s*[A-Ca-c]\s*[).:\-–]\s*/, "").trim()).filter(Boolean).slice(0, 3);
+        if (choix.length < 2) return { erreur: "il faut 3 choix", consigne: "Rappelle l'outil quiz action question avec exactement 3 choix." };
+        if (!Q || Q.n >= 10) Q = LRT.quiz = { n: 0, pts: 0, res: [], theme: String(a.theme || "").slice(0, 30) };
+        Q.n++; Q.at = Date.now(); Q.choix = choix; Q.bonne = Math.max(0, Math.min(choix.length - 1, Number(a.bonne) || 0)); Q.q = String(a.question || "").replace(/^\s*question\s*\d+\s*(\/|sur)\s*\d+\s*[:.\-–]?\s*/i, "").replace(/\s*(choix|options?)\s*:.*$/i, "").trim().slice(0, 200); Q.answered = false;
+        if (a.theme) Q.theme = String(a.theme).slice(0, 30);
+        LRT.nextGame = null; quizShow();
+        const dire = "Question " + Q.n + " : " + Q.q + (Q.q.endsWith("?") ? "" : " ?") + " " + choix.map((c, i) => (i === choix.length - 1 ? "ou " : "") + "ABC"[i] + " : " + c).join(", ") + " ?";
+        return { numero: Q.n, sur: 10, age_joueur: age, dire, consigne: "Dis EXACTEMENT la phrase « dire », puis attends la réponse." };
+      }
+      if (!Q || !Q.choix || Q.answered) return { consigne: "Pose d'abord une question avec l'outil quiz action question." };
+      const rr = rtWords(a.reponse_donnee || ""), lettre = rr.find((w) => /^[abc]$/.test(w));
+      let k = lettre ? "abc".indexOf(lettre) : -1;
+      if (k < 0) { let best = 0; Q.choix.forEach((c, i) => { const cw = rtWords(c).filter((w) => w.length > 2); const sc = cw.length ? cw.filter((w) => rr.includes(w)).length / cw.length : 0; if (sc > best) { best = sc; k = i; } }); if (best < 0.5) k = -1; }
+      if (k < 0 || k >= Q.choix.length) return { incompris: true, dire: "Tu choisis A, B ou C ?", consigne: "Dis EXACTEMENT « dire » et attends." };
+      return quizJudge(k);
+    }
     if (name === "ecran_jeu") {   // v144 : quiz, rimes, mot interdit, liste des jeux
       const s = LRT.S; if (s) rtLine(s, "info", "Écran : " + (a.jeu || "?") + (a.texte ? " « " + String(a.texte).slice(0, 60) + " »" : ""));
       const th = String(a.titre || "").slice(0, 30), sc = String(a.score || "").slice(0, 60), tx = String(a.texte || "").slice(0, 160);
@@ -6226,7 +6261,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     }
     throw Error("outil inconnu : " + name);
   }
-  const RT_GAMES = /^(pendu|calcul|animal|petit_bac|devinette|personnage|ecran_jeu)$/;
+  const RT_GAMES = /^(pendu|calcul|animal|petit_bac|devinette|personnage|ecran_jeu|quiz)$/;
   function rtGameMode(s, on) {   /* v143 : en jeu, Léo laisse le temps de réfléchir avant de répondre */
     if (!s || !!s.gameSlow === on) return;
     s.gameSlow = on;
@@ -6275,6 +6310,60 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     '<circle class="pp" cx="88" cy="42" r="12" stroke="#fca5a5"/><line class="pp" x1="88" y1="54" x2="88" y2="92" stroke="#fca5a5"/>' +
     '<line class="pp" x1="88" y1="64" x2="72" y2="80" stroke="#fca5a5"/><line class="pp" x1="88" y1="64" x2="104" y2="80" stroke="#fca5a5"/>' +
     '<line class="pp" x1="88" y1="92" x2="74" y2="116" stroke="#fca5a5"/><line class="pp" x1="88" y1="92" x2="102" y2="116" stroke="#fca5a5"/></svg>';
+  /* v148 : QUIZ — affichage propre (question, 3 grands boutons à toucher, progression, points) */
+  function quizShow(choisi) {
+    const Q = LRT.quiz, g = document.getElementById("gameBox"); if (!Q || !g) return;
+    const kids = [el("div", "gtitle", "❓ Quiz" + (Q.theme ? " · " + Q.theme : "") + " · " + Q.n + "/10")];
+    kids.push(el("div", "qq", Q.q));
+    const box = el("div", "qchoix");
+    Q.choix.forEach((c, i) => {
+      const b = el("button", "qbtn", ""); b.type = "button";
+      b.append(el("b", "", "ABC"[i]), el("span", "", c));
+      if (Q.answered) { b.disabled = true; if (i === Q.bonne) b.classList.add("good"); else if (i === choisi) b.classList.add("bad"); }
+      b.addEventListener("click", (e) => { e.stopPropagation(); quizKey(i); });
+      box.append(b);
+    });
+    kids.push(box);
+    const d = el("div", "gdots"); for (let i = 0; i < 10; i++) d.append(el("i", Q.res[i] === 1 ? "ok" : Q.res[i] === 0 ? "ko" : i === Q.res.length && !Q.answered ? "cur" : "", "")); kids.push(d);
+    kids.push(el("div", "gsmall", "⭐ " + Q.pts + " point" + (Q.pts > 1 ? "s" : "")));
+    gameReset(g, Q.answered ? (choisi === Q.bonne ? "win" : "shake") : ""); g.classList.add("quiz"); g.replaceChildren(...kids);
+    LRT.gameT = setTimeout(gameHide, 10 * 60e3);
+  }
+  function quizJudge(k) {
+    const Q = LRT.quiz; if (!Q || Q.answered) return { consigne: "Pose la question suivante avec l'outil quiz." };
+    Q.answered = true; const juste = k === Q.bonne; if (juste) Q.pts++; Q.res.push(juste ? 1 : 0); Q.at = Date.now();
+    quizShow(k);
+    const bon = "ABC"[Q.bonne] + " : " + Q.choix[Q.bonne];
+    if (Q.n >= 10) {
+      const key = "leo_quiz_record_v148_" + ((currentProfile() || {}).id || "x"); let rec = 0; try { rec = Number(localStorage.getItem(key) || 0); } catch {}
+      const mieux = Q.pts > rec; if (mieux) try { localStorage.setItem(key, String(Q.pts)); } catch {}
+      const pts = Q.pts; LRT.quiz = null; LRT.nextGame = null;
+      setTimeout(() => { gameShow((mieux ? "🏆 " : "🏁 ") + pts + "/10", mieux ? "NOUVEAU RECORD !" : "Bravo pour ce quiz !", { titre: "❓ Quiz terminé", fx: mieux ? "win party" : "win", dots: { n: 10, r: Q.res } }); gameHideLater(15000); }, 2500);
+      return { juste, fin: true, points: pts, sur: 10, dire: (juste ? "Bravo, c'est ça ! " : "Raté, c'était " + bon + ". ") + "C'est fini : tu as " + pts + " point" + (pts > 1 ? "s" : "") + " sur 10" + (mieux ? ", c'est un nouveau record !" : " !"), consigne: "Dis EXACTEMENT « dire », puis propose un autre quiz." };
+    }
+    LRT.nextGame = { kind: "quiz", at: Date.now() };
+    return { juste, points: Q.pts, numero: Q.n, dire: juste ? "Bravo, c'est " + bon + " !" : "Raté ! La bonne réponse était " + bon + ".", consigne: "Dis EXACTEMENT « dire », puis appelle TOUT DE SUITE l'outil quiz action question pour la question " + (Q.n + 1) + " (ne demande PAS si on continue)." };
+  }
+  function quizKey(i) {
+    const Q = LRT.quiz; if (!Q || Q.answered) return;
+    const r = quizJudge(i), S = LRT.S;
+    if (LRT.active && S && S.dcOpen) {
+      if (S.muted) rtUnmute(S);
+      rtLine(S, "PERSONNE", "(touche la réponse " + "ABC"[i] + " sur l'écran)");
+      rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE (quiz) : on vient de TOUCHER la réponse " + "ABC"[i] + " sur l'écran. C'est déjà compté, n'appelle PAS quiz action reponse. Dis EXACTEMENT : « " + r.dire + " »" + (r.fin ? " puis propose un autre quiz." : " puis appelle TOUT DE SUITE l'outil quiz action question pour la question suivante.") }] } });
+      if (S.respActive) rtSend({ type: "response.cancel" });
+      rtReply();
+    }
+  }
+  /* v148 : si Léo oublie d'enchaîner la question suivante (quiz, calcul), la page le relance dès qu'il a fini de parler */
+  function gameNextKick(s) {
+    const N = LRT.nextGame; if (!N || !s || LRT.S !== s || s.muted || s.respActive || s.leoSpeaking) return;
+    if (Date.now() - N.at > 60000) { LRT.nextGame = null; return; }
+    LRT.nextGame = null;
+    const t = N.kind === "quiz" ? "Pose TOUT DE SUITE la question suivante du quiz (outil quiz action question), sans demander si on continue." : "Pose TOUT DE SUITE le calcul suivant (outil calcul action question).";
+    rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE : " + t }] } });
+    rtLine(s, "info", "Jeu : la page relance la question suivante"); rtReply();
+  }
   async function penduKey(l) {
     if (!LRT.pendu || LRT.penduBusy) return; LRT.penduBusy = true;
     try {
@@ -6540,7 +6629,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           else if (w.length <= 2) rtIgnore(B);
           else { rtConfirm(B); rtReply(); }
         }
-        if (tx) s.lastTx = { tx, at: Date.now() };   // v100
+        if (tx) { s.lastTx = { tx, at: Date.now() }; LRT.lastUserAt = Date.now(); }   // v100 (v148 : dernière parole, pour le relais)
         if (tx) { gameSecretCheck(tx); if (GAME_ASK.test(rtWords(tx).join(" "))) gameListShow(); }   /* v144 */
         if (s.tvItem && s.tvItem === ev.item_id) {   // v100
           s.tvItem = null; clearTimeout(s.replyTimer); s.replyTimer = null;
@@ -6577,6 +6666,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         s.stopAt = 0;
         break;
       case "output_audio_buffer.stopped":
+        if (LRT.nextGame) setTimeout(() => gameNextKick(s), 900);   /* v148 */
       case "output_audio_buffer.cleared":
         s.leoSpeaking = false; if (LRT.face === "speaking") LRT.face = "listening"; R.lastActivity = Date.now();
         break;
@@ -6611,6 +6701,13 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   function rtGreet() {
     const s = LRT.S; if (!s || !s.dcOpen || !s.greeting || s.greeted) return;
+    if (s.relay) {   /* v148 : suite d'une conversation (relais automatique) : pas de bonjour, on garde le fil */
+      s.greeted = true;
+      rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE : la conversation CONTINUE (simple relais technique invisible pour la famille). Ne dis PAS bonjour, ne dis rien maintenant : attends qu'on te parle, et reprends exactement où on en était (même jeu, même score). Derniers échanges :\n" + s.relay }] } });
+      if (LRT.nextGame) setTimeout(() => gameNextKick(s), 500);
+      rtLine(s, "info", "Relais : la conversation continue"); LRT.face = "listening"; robotStatus("");
+      return;
+    }
     if (SL && SL.firstP && !s.firstText) {   // v91 : « Salut Léo, quelle heure est-il ? » → on attend la suite déchiffrée sur l'iPad (1,5 s max)
       const p = SL.firstP; SL.firstP = null; s.greeted = true;
       Promise.race([p, new Promise((r) => setTimeout(() => r(""), 1500))]).then((rest) => {
@@ -6668,6 +6765,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const age = Number(p.age) || 9;
       const d = await rtCall({ action: "start", sdp: offer.sdp, voice: rtVoice(), eagerness: "auto", maxSec: 900, profileKind: age >= 16 ? "adult" : "child", profileName: p.name, profileAge: age, memToken: memToken(), personId: p.id });
       if (LRT.S !== s) { rtCall({ action: "stop", sid: d.sid, reason: "annulé" }, true).catch(() => {}); return; }
+      if (LRT.relayText && Date.now() - (LRT.relayAt || 0) < 30000) { s.relay = LRT.relayText; } LRT.relayText = null;   /* v148 */
       s.sid = d.sid; s.greeting = d.greeting + " Formule SIMPLE et naturelle, 6 mots maximum, par exemple « Salut Anthony ! » ou « Coucou Nyno, ça va ? ». Jamais « mon vieux pote », « je suis là pour parler », « je suis prêt », « me voilà », ni au revoir, bonne journée, bonne soirée, bonne nuit ou à bientôt : la conversation COMMENCE.";   // v111 : prénom gardé, phrases bizarres interdites
       if (LRT.rappelNote) { s.greeting = "Ne dis PAS bonjour : commence directement par ce rappel. " + LRT.rappelNote; LRT.rappelNote = null; }   // v128
       else if (!s.firstText) s.greeting += await agBriefing(p);   // v128 : briefing du matin
@@ -6682,14 +6780,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       robotStatus("");
       s.ping = setInterval(async () => {
         if (LRT.S !== s) { clearInterval(s.ping); rtCall({ action: "stop", sid: s.sid, reason: "orpheline" }, true).catch(() => {}); return; }
-        try { const r = await rtCall({ action: "ping", sid: s.sid }); if (r.stop && LRT.S === s) rtStop(r.reason === "durée maximale" ? "pause" : r.reason); } catch {}
+        try { const r = await rtCall({ action: "ping", sid: s.sid }); if (r.stop && LRT.S === s) { if (r.reason === "durée maximale") rtPauseOrRelay(s); else rtStop(r.reason); } } catch {}
       }, 15e3);
-      s.limit = setTimeout(() => { if (LRT.S === s) rtStop("pause"); }, ((d.maxSec || 300) + 5) * 1e3);
+      s.limit = setTimeout(() => { if (LRT.S === s) rtPauseOrRelay(s); }, ((d.maxSec || 300) + 5) * 1e3);
       setTimeout(() => { try { if (LRT.S === s && SL && slOn() && !SL.model) slModel().catch(() => {}); } catch {} }, 10000);   /* v145 : les oreilles se préparent pendant qu'on parle → prêtes dès la fin */
       // v139 : 15 s avant la fin, Léo l'annonce lui-même (fin des minutes du jour, ou simple pause)
       const lastOfDay = d.dailyLeftSec != null && d.dailyLeftSec <= (d.maxSec || 300) + 10;
+      s.lastOfDay = lastOfDay;
       s.bye = setTimeout(() => {
         if (LRT.S !== s || s.muted) return;
+        if (!lastOfDay && Date.now() - (LRT.lastUserAt || 0) < 180e3) return;   /* v148 : on parle encore → pas d'annonce de pause, le relais prendra le relais */
         const t = lastOfDay ? "Tes minutes de parole du jour sont presque finies : dis gentiment, en UNE phrase, que tu as assez parlé pour aujourd'hui et qu'on se retrouve demain." : "La conversation va faire une petite pause : dis en UNE phrase courte que tu fais une petite pause et qu'il suffit de dire « Salut Léo » pour te réveiller.";
         rtLine(s, "info", lastOfDay ? "Fin des minutes du jour annoncée" : "Pause annoncée");
         rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE : " + t }] } });
@@ -6712,8 +6812,19 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     LRT.switchFrom = from;
     rtWake();
   }
-  async function rtWake(first) {
+  /* v148 : fin des minutes d'une session : si quelqu'un a parlé dans les 3 dernières minutes, une nouvelle session
+     démarre tout de suite (sans caméra, sans bonjour) avec les derniers échanges → plus besoin de toucher l'écran */
+  function rtPauseOrRelay(s) {
+    if (LRT.S !== s) return;
+    if (s.lastOfDay || Date.now() - (LRT.lastUserAt || 0) > 180e3) { rtStop("pause"); return; }
+    const hist = (s.log && s.log.lines || []).filter((l) => /PERSONNE|LÉO/.test(l)).slice(-12).map((l) => l.replace(/^\[[^\]]*\]\s*/, "")).join("\n").slice(-2500);
+    LRT.relayText = hist || "(rien)"; LRT.relayAt = Date.now();
+    rtStop("relais");
+    setTimeout(() => rtWake("", { relay: true }), 400);
+  }
+  async function rtWake(first, opt) {
     if (LRT.waking) return;
+    opt = opt || {};
     if (HF.on) { HF.on = false; hfReset(); if (!MT.open) micStop(); }   // v89 : l'oreille « Léo » laisse la place
     slStop(true);   // v91 : l'oreille locale aussi (v92 : micro gardé ouvert → le son reste débloqué sans toucher)
     LRT.waking = true; rtPrime();
@@ -6730,7 +6841,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       robotStatus("😕 Je n'arrive pas à démarrer (étape : " + st + "). Touche-moi pour réessayer.");
     }, 15000);
     try {
-      await Promise.race([faceFirst(), new Promise((r) => setTimeout(r, 8000))]);   // v118 : la caméra ne bloque jamais le réveil (v121 : 8 s max, pour reconnaître avant de saluer)
+      if (!opt.relay) await Promise.race([faceFirst(), new Promise((r) => setTimeout(r, 8000))]);   // v118 (v148 : pas de caméra pour un relais) : la caméra ne bloque jamais le réveil (v121 : 8 s max, pour reconnaître avant de saluer)
       LRT.step = "démarrage";
       const p = currentProfile();
       if (!p) { camClose(); openWho(); return; }
@@ -6741,6 +6852,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   // v125 : SOUS-TITRES EN DIRECT — les oreilles de l'iPad (Vosk, rien n'est envoyé) écrivent ce que tu dis pendant que tu parles ;
   // dès que la vraie transcription arrive, elle remplace ce brouillon.
   function liveCapStart(s) {
+    if (!slOn()) return;   /* v148 */
     try {
       if (typeof SL === "undefined" || !SL || !s.mic) return;
       if (!SL.model) { slModel().then(() => { if (LRT.S === s && !s.cap) liveCapStart(s); }).catch((e) => { SL.err = (e && e.message) || "oreilles"; s.capTry = (s.capTry || 0) + 1; if (s.capTry < 3) setTimeout(() => { if (LRT.S === s && !s.cap) liveCapStart(s); }, 3000); }); return; }   /* v147 : on réessaie */   // oreilles pas encore prêtes : on démarre dès qu'elles le sont
@@ -6763,7 +6875,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   function rtStop(reason) {
     const s = LRT.S; if (!s) return;
-    liveCapStop(s); gameHide(); gameListHide();
+    liveCapStop(s); if (reason !== "relais") { gameHide(); gameListHide(); }   /* v148 : le jeu reste affiché pendant un relais */
     LRT.S = null; LRT.active = false; LRT.face = "listening";
     try { memFlush(s, true); } catch {}   // v89 : dernier morceau à mémoriser (envoyé même si la page se ferme)
     try { rtLogSave(s, reason); } catch {}
@@ -6795,6 +6907,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     return l;
   }
   function rtLine(s, who, text) {
+    if (who === "PERSONNE") LRT.lastUserAt = Date.now();   /* v148 : parler ou toucher un jeu = conversation active */
     const sec = Math.round((performance.now() - s.log.click) / 100) / 10;
     const m = Math.floor(sec / 60), r = (sec - m * 60).toFixed(1).padStart(4, "0");
     s.log.lines.push("[" + m + ":" + r + "] " + who + (who === "info" ? " — " + text : " : « " + text + " »"));
@@ -7086,7 +7199,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   var SL_APP = (function () { try { return navigator.standalone === true || matchMedia("(display-mode: standalone)").matches; } catch { return false; } })();   // v124
   var SL = { model: null, loading: null, ctx: null, stream: null, src: null, node: null, rec: null, on: false, ring: [],
     voiced: false, voiceStart: 0, lastVoiceEnd: 0, noise: 0.004, lastWake: 0, firstP: null, info: null, err: "" };
-  function slOn() { try { return localStorage.getItem("leo_salut_leo_v91") !== "0"; } catch { return true; } }   // activé par défaut
+  function slOn() { return false; }   /* v148 : oreilles Vosk (« Salut Léo », 40 Mo) retirées — on touche l'écran, et la conversation s'enchaîne toute seule */
   function slLoadLib() {
     if (window.Vosk) return Promise.resolve();
     return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = SL_BASE + "vosk.js"; s.onload = ok; s.onerror = () => ko(Error("vosk.js introuvable")); document.head.append(s); });
@@ -7264,7 +7377,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   setTimeout(() => {
     if (!R.on) return;
     try { if (faceOn() && Object.keys(facesAll()).length) faceLoad().then(() => { FACE.loaded = true; }).catch(() => {}); } catch {}   // v121 : la reconnaissance des visages se prépare dès l'ouverture
-    if (autoTalkOn() && rtOn() && !LRT.active && !LRT.waking && !document.hidden) { slModel().catch(() => {}); rtPrime(); rtWake(); }
+    if (autoTalkOn() && rtOn() && !LRT.active && !LRT.waking && !document.hidden) { rtPrime(); rtWake(); }   /* v148 : plus d'oreilles à précharger */
     else slStart();
   }, 600);
   // v92 : surveillance — si l'oreille s'est coupée (veille, coupure, erreur), elle se rallume seule, sans recharger la page
