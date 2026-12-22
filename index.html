@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v124</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v125</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -6041,7 +6041,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           else { rtSend({ type: "conversation.item.delete", item_id: ev.item_id }); s.log.tvIgn = (s.log.tvIgn || 0) + 1; rtLine(s, "info", "Télé : phrase ignorée (musique ou conversation)"); LRT.face = "idle"; break; }
         }
         if (s.dvItem && s.dvItem === ev.item_id) { s.dvItem = null; clearTimeout(s.replyTimer); s.replyTimer = null; if (!dvHeard(s, ev.item_id, tx)) rtReply(); }   // v93
-        if (tx && !s.blips.has(ev.item_id)) { rob("robotHeard").textContent = "« " + tx + " »"; rtLine(s, "PERSONNE", tx); if (s.mem && s.mem.on && !(performance.now() < (s.mem.dropUntil || 0))) s.mem.pend.push(tx); }
+        if (tx && !s.blips.has(ev.item_id)) { rob("robotHeard").textContent = "« " + tx + " »"; rob("robotHeard").classList.remove("live"); rtLine(s, "PERSONNE", tx); if (s.mem && s.mem.on && !(performance.now() < (s.mem.dropUntil || 0))) s.mem.pend.push(tx); }
         break;
       }
       case "response.created":
@@ -6158,6 +6158,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       LRT.step = "connexion audio";
       await pc.setRemoteDescription({ type: "answer", sdp: d.sdp });
       rtGreet();
+      liveCapStart(s);   // v125 : ce que tu dis s'écrit pendant que tu parles
       robotStatus("");
       s.ping = setInterval(async () => {
         if (LRT.S !== s) { clearInterval(s.ping); rtCall({ action: "stop", sid: s.sid, reason: "orpheline" }, true).catch(() => {}); return; }
@@ -6206,8 +6207,32 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (LRT.active) faceWatch(); else { clearTimeout(wd); camClose(); rtEarRearm(); slRearm(); }
     } finally { LRT.waking = false; }
   }
+  // v125 : SOUS-TITRES EN DIRECT — les oreilles de l'iPad (Vosk, rien n'est envoyé) écrivent ce que tu dis pendant que tu parles ;
+  // dès que la vraie transcription arrive, elle remplace ce brouillon.
+  function liveCapStart(s) {
+    try {
+      if (typeof SL === "undefined" || !SL || !s.mic) return;
+      if (!SL.model) { slModel().then(() => { if (LRT.S === s && !s.cap) liveCapStart(s); }).catch(() => {}); return; }   // oreilles pas encore prêtes : on démarre dès qu'elles le sont
+      const ctx = (LRT.ac && LRT.ac.state === "running") ? LRT.ac : (SL.ctx && SL.ctx.state === "running" ? SL.ctx : null); if (!ctx) return;
+      const rec = new SL.model.KaldiRecognizer(ctx.sampleRate);
+      rec.on("partialresult", (m) => {
+        const t = ((m.result || {}).partial || "").trim();
+        if (!t || LRT.S !== s || s.leoSpeaking) return;
+        const h = rob("robotHeard"); h.textContent = "« " + t + "… »"; h.classList.add("live"); h.classList.remove("ignored");
+      });
+      const src = ctx.createMediaStreamSource(s.mic), node = ctx.createScriptProcessor(4096, 1, 1);
+      node.onaudioprocess = (ev) => { if (LRT.S !== s || s.leoSpeaking) return; try { rec.acceptWaveform(ev.inputBuffer); } catch {} };
+      src.connect(node); node.connect(ctx.destination);
+      s.cap = { rec, src, node };
+    } catch { s.cap = null; }
+  }
+  function liveCapStop(s) {
+    const c = s && s.cap; if (!c) return; s.cap = null;
+    try { c.node.disconnect(); } catch {} try { c.src.disconnect(); } catch {} try { c.rec.remove(); } catch {}
+  }
   function rtStop(reason) {
     const s = LRT.S; if (!s) return;
+    liveCapStop(s);
     LRT.S = null; LRT.active = false; LRT.face = "listening";
     try { memFlush(s, true); } catch {}   // v89 : dernier morceau à mémoriser (envoyé même si la page se ferme)
     try { rtLogSave(s, reason); } catch {}
