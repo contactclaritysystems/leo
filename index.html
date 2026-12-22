@@ -273,7 +273,7 @@
   #gameBox.win { border-color: #4ade80; box-shadow: 0 0 30px #22c55e66; }
   #gameBox.shake { animation: gshake .45s; border-color: #f87171; }
   @keyframes gshake { 0%,100% { transform: translateX(-50%); } 20%,60% { transform: translateX(calc(-50% - 10px)); } 40%,80% { transform: translateX(calc(-50% + 10px)); } }
-  #gameBox.party::after { content: "🎉 ✨ 🎊 ✨ 🎉"; position: absolute; left: 0; right: 0; top: -34px; font-size: 26px; animation: gfloat 1.2s ease-in-out infinite alternate; }
+  #gameBox.party::after { content: "🎉 ✨ 🎊 ✨ 🎉"; position: absolute; left: 0; right: 0; bottom: -38px; font-size: 26px; animation: gfloat 1.2s ease-in-out infinite alternate; }
   @keyframes gfloat { from { transform: translateY(0); } to { transform: translateY(-8px); } }
   #gameBox .gtitle { display: inline-block; color: #c4b5fd; font-size: 15px; font-weight: 700; letter-spacing: .5px; background: #312e81aa; border-radius: 999px; padding: 2px 12px; margin-bottom: 6px; }
   #gameBox .gtext { color: #f8fafc; font-size: 22px; font-weight: 600; line-height: 1.3; max-width: 70vw; margin: 4px auto; }
@@ -600,7 +600,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v149</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v150</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -813,7 +813,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v149</p>
+        <p class="note" style="text-align:center">Léo v150</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -6081,6 +6081,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       }
       if (name === "pendu") {
         const P = LRT.pendu;
+        if (a.action === "nouveau" && LRT.penduFin && Date.now() - LRT.penduFin < 7000 && !(LRT.lastUserAt > LRT.penduFin)) return { attendre: true, consigne: "Ne relance pas tout de suite : félicite d'abord, demande « On fait une autre partie ? » et attends qu'on te réponde oui." };   /* v150 */
         if (a.action === "nouveau" || !P) {
           const liste = age <= 7 ? PENDU_MOTS[0] : age <= 13 ? PENDU_MOTS[1] : PENDU_MOTS[2];
           const used = LRT.penduUsed || (LRT.penduUsed = new Set());
@@ -6090,8 +6091,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           const r = penduEtat();
           return Object.assign(r, { lettres_donnees: mot[0] + " et " + mot[mot.length - 1], consigne: "Annonce le pendu : un mot de " + mot.length + " lettres, affiché à l'écran avec la première lettre (" + mot[0] + ") et la dernière (" + mot[mot.length - 1] + ") déjà données, " + LRT.pendu.vies + " vies. Demande une lettre." });
         }
+        if (a.action !== "mot" && nn(a.valeur).replace(/[^a-z]/g, "").length >= 3) a.action = "mot";   /* v150 : un mot envoyé comme « lettre » */
         if (a.action === "mot") {
-          const prop = nn(a.valeur).toUpperCase().replace(/[^A-Z]/g, "");
+          const tout = nn(a.valeur).toUpperCase().replace(/[^A-Z]/g, ""), mots = nn(a.valeur).toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+          const prop = (mots.includes(P.mot) || tout.includes(P.mot)) ? P.mot : (mots.sort((x, y) => y.length - x.length)[0] || tout);   /* v150 : « le mot est xylophone » = XYLOPHONE */
           P.last = { mot: prop };
           if (prop === P.mot) { [...P.mot].forEach((c) => P.ok.add(c)); }
           else { P.vies = Math.max(0, P.vies - 2); P.ko.push(prop.slice(0, 12) || "?"); }
@@ -6104,16 +6107,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           if (P.mot.includes(l)) P.ok.add(l); else { P.ko.push(l); P.vies--; }
         }
         const r = penduEtat();
-        if (r.statut !== "en_cours") { gameHideLater(9000); LRT.pendu = null; }
+        if (r.statut !== "en_cours") { gameHideLater(20000); LRT.pendu = null; LRT.penduFin = Date.now(); }
         /* v146 : la page écrit la phrase exacte — Léo ne peut plus dire « oui il y a un A » quand il n'y en a pas */
         const L0 = P.last || {}, vv = Math.max(0, P.vies), vs = vv + " vie" + (vv > 1 ? "s" : "");
         let dire;
-        if (r.statut === "gagne") dire = "Bravo ! Tu as trouvé le mot : " + r.mot + " !";
+        if (r.statut === "gagne") dire = ["Bravo ! Tu as trouvé le mot : " + r.mot + " ! Tu es trop fort !", "Génial ! C'était bien " + r.mot + " ! Bravo champion !", "Incroyable, tu l'as trouvé : " + r.mot + " ! Super partie !"][Math.floor(Math.random() * 3)];
         else if (r.statut === "perdu") dire = (L0.l && L0.n ? "" : "Perdu ! ") + "Le mot était " + r.mot + ". On fait une revanche ?";
         else if (L0.mot) dire = "Non, ce n'est pas ça. Tu perds 2 vies, il t'en reste " + vv + ".";
         else if (L0.n) dire = "Oui ! Il y a " + (L0.n === 1 ? "un " + L0.l : L0.n + " " + L0.l) + " !";
         else dire = "Non, pas de " + L0.l + ". Il te reste " + vs + ".";
-        return Object.assign(r, { dans_le_mot: L0.l ? L0.n > 0 : undefined, dire, consigne: "Dis EXACTEMENT la phrase « dire » (ne dis jamais le contraire)" + (r.statut === "en_cours" ? ", puis demande la lettre suivante en 3 mots." : r.statut === "gagne" ? ", puis propose une autre partie." : ".") });
+        return Object.assign(r, { dans_le_mot: L0.l ? L0.n > 0 : undefined, dire, consigne: "Dis EXACTEMENT la phrase « dire » (ne dis jamais le contraire)" + (r.statut === "en_cours" ? ", puis demande la lettre suivante en 3 mots." : r.statut !== "en_cours" ? ", avec beaucoup d'enthousiasme, puis DEMANDE « On fait une autre partie ? » et ATTENDS la réponse : ne relance PAS de nouvelle partie tant qu'on ne t'a pas dit oui." : r.statut === "gagne" ? ", puis propose une autre partie." : ".") });
       }
       // ---- calcul chrono ----
       const C = LRT.calc && Date.now() - LRT.calc.at < 10 * 60e3 ? LRT.calc : null;
@@ -6391,10 +6394,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const mot = el("div", "gbig pmot"); mot.style.fontSize = fs + "px"; mot.style.letterSpacing = "0"; [...P.mot].forEach((c) => { const on = P.ok.has(c) || st !== "en_cours"; const sp = el("span", on ? (P.ok.has(c) ? "ok" : "rate") : "", on ? c : "_"); mot.append(sp); });
     const dites = el("div", "pdites"); dites.append(el("span", "plab", "Lettres dites : "));
     const dd = P.dites || [...P.ok], toutes = dd.filter((c) => P.ok.has(c)).map((c) => [c, 1]).concat(P.ko.map((c) => [c, 0])).sort((a, b) => a[0].localeCompare(b[0]));
+    if (!toutes.length && st !== "en_cours") dites.style.display = "none";   /* v150 */
     if (!toutes.length) dites.append(el("span", "plab", "aucune pour l'instant")); else toutes.forEach(([c, b]) => dites.append(el("span", b ? "lok" : "lko", c)));
     const vies = el("div", "gsmall", st === "gagne" ? "🎉 Gagné !" : st === "perdu" ? "😢 Perdu… le mot était " + P.mot : "❤️ " + Math.max(0, P.vies) + " vie" + (P.vies > 1 ? "s" : "") + " · " + P.mot.length + " lettres");
     droite.append(mot, dites, vies); box.append(dess, droite);
-    const ti = el("div", "gtitle", "🪢 Le pendu");
+    const ti = el("div", "gtitle", st === "gagne" ? "🎉 BRAVO ! Mot trouvé !" : st === "perdu" ? "😢 Perdu… la prochaine sera la bonne !" : "🪢 Le pendu");
     const kids = [ti, box];
     if (st === "en_cours") {   /* v146 : clavier à toucher — plus d'erreur de compréhension (I / E / Q) */
       const clav = el("div", "pclav");
@@ -6407,7 +6411,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       });
       kids.push(clav);
     }
-    gameReset(g, st === "gagne" ? "win" : ""); g.replaceChildren(...kids);
+    gameReset(g, st === "gagne" ? "win party" : st === "perdu" ? "shake" : ""); g.replaceChildren(...kids);
     LRT.gameT = setTimeout(gameHide, (st === "en_cours" ? 10 : 1) * 60e3);
   }
   /* v144 : une carte visuelle pour chaque jeu (titre, grand texte, question, choix, points de progression, chrono, animation) */
