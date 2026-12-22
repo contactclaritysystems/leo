@@ -5683,7 +5683,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function dvMark(pid, id, reset) { try { const o = JSON.parse(localStorage.getItem(DV_KEY) || "{}"); const l = reset ? [] : (Array.isArray(o[pid]) ? o[pid] : []); l.push(id); o[pid] = l.slice(-1000); localStorage.setItem(DV_KEY, JSON.stringify(o)); } catch {} }
   const dvNorm = (t) => rtWords(t).join(" ");
   // v100 : MODE TÉLÉ — pendant qu'une vidéo/musique passe, Léo n'obéit qu'à son nom ou à une courte commande télé (les paroles des chansons sont ignorées)
-  const TV_CMD = { pause: ["pause", "attends", "attend"], reprendre: ["reprends", "reprend", "remets", "remet", "relance", "continue", "play"], suivante: ["suivante", "suivant", "prochaine", "prochain", "change", "zappe", "passe", "autre"], precedente: ["precedente", "precedent", "avant", "reviens", "retour", "derniere"], stop: ["arrete", "arretes", "stop", "coupe", "ferme", "quitte", "termine", "eteins"], volume_plus: ["monte", "augmente", "fort", "plus", "volume", "son"], volume_moins: ["baisse", "diminue", "moins", "doucement", "volume", "son"], eteindre: ["eteins", "eteint", "eteindre", "coupe", "ferme"] };
+  const TV_CMD = { pause: ["pause", "attends", "attend"], reprendre: ["reprends", "reprend", "remets", "remet", "relance", "continue", "play"], suivante: ["suivante", "suivant", "prochaine", "prochain", "change", "zappe", "passe", "autre"], precedente: ["precedente", "precedent", "avant", "reviens", "retour", "derniere"], stop: ["arrete", "arretes", "stop", "coupe", "ferme", "quitte", "termine", "eteins"], volume_plus: ["monte", "augmente", "fort", "plus", "volume", "son"], volume_moins: ["baisse", "diminue", "moins", "doucement", "volume", "son"], eteindre: ["eteins", "eteint", "eteindre", "coupe", "ferme"], pub: ["pub", "pubs", "publicite", "annonce", "ignore", "ignorer", "saute", "passe"] };
   const TV_ALL = new Set([].concat(...Object.values(TV_CMD), ["mets", "met", "lance", "joue", "volume", "son", "musique", "video", "chanson", "tele"]));
   function tvAddressed(tx) { const w = rtWords(tx); if (!w.length) return false; if (w.includes("leo") || w.includes("leon")) return true; return w.length <= 6 && w.some((x) => TV_ALL.has(x)); }
   function tvAllowed(s, action) {   // la commande correspond-elle vraiment à ce qu'on vient de dire ?
@@ -5875,7 +5875,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       }
       delete d.file; delete d.titre; if (court) d.titre_court = court;
       if (s && court) rtLine(s, "info", "Télé : « " + court + " »");
-      return Object.assign(d, { consigne: court ? "Dis seulement, joyeusement : « C'est bon, j'ai mis : " + court + " ! » (ce titre court tel quel, rien de plus long)." : a.action === "mettre" ? "Dis en quelques mots ce que tu as mis." : "Confirme en deux ou trois mots." });
+      return Object.assign(d, { consigne: court ? "Dis seulement, joyeusement : « C'est bon, j'ai mis : " + court + " ! » (ce titre court tel quel, rien de plus long)." : a.action === "mettre" ? "Dis en quelques mots ce que tu as mis." : a.action === "pub" ? "Dis juste « C'est fait ! ». (Si la pub reste, c'est que le bouton Ignorer n'est pas encore là : on pourra redemander dans quelques secondes — ne le dis que si on te dit que ça n'a pas marché.)" : "Confirme en deux ou trois mots." });
     }
     if (name === "grimace") {   // v94 : instantané, sur l'iPad
       const t = grimDo(String(a.type || "au_hasard"));
