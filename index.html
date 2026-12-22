@@ -600,7 +600,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v152</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v153</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -813,7 +813,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v152</p>
+        <p class="note" style="text-align:center">Léo v153</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -5917,6 +5917,18 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     R0.at = Date.now();
     const w = rtWords(tx);
     if (!w.length) { rtSend({ type: "conversation.item.delete", item_id: itemId }); return true; }
+    /* v153 : l'écho de la voix de Léo (haut-parleur → micro) n'est jamais une réponse */
+    if (s.lastLeo && rtOverlap(w, rtWords(s.lastLeo)) >= (w.length >= 3 ? 0.6 : 1) && !(w.length <= 2 && dvGood(tx, R0.k) && Date.now() - (s.leoStopAt || 0) > 1500)) {
+      rtLine(s, "info", "Devinette : écho de Léo ignoré"); rtSend({ type: "conversation.item.delete", item_id: itemId }); LRT.face = "listening"; return true;
+    }
+    /* v153 : on se parle entre nous (prénom de la famille, « oui / non / attends / mais »…) → silence total */
+    const FAM = ["nyno", "nino", "giovann", "giovanni", "giovan", "marine", "anthony", "papa", "maman", "mamie", "papi"];
+    const PAROLE = new Set(["oui", "non", "ouais", "nan", "mais", "attends", "attend", "regarde", "ecoute", "chut", "hein", "quoi", "bah", "ben", "euh", "heu", "hmm", "ok", "bon", "alors", "pff", "ah", "oh", "hum", "mince", "zut"]);
+    if ((w.some((x) => FAM.includes(x)) && !w.includes("leo") && !dvGood(tx, R0.k)) || w.every((x) => PAROLE.has(x))) {
+      s.log.silent++; rtLine(s, "info", "Léo se tait (on parle entre nous)");
+      if (s.mem) { s.mem.pend = []; s.mem.dropUntil = performance.now() + 1500; }
+      LRT.face = "listening"; return true;
+    }
     // a) quelqu'un RÉPÈTE la devinette à un autre → Léo ne dit rien du tout
     if (w.length >= 3 && rtOverlap(w, rtWords(R0.q)) >= 0.5 && !dvGood(tx, R0.k)) {
       s.log.silent++; s.log.dvEcho = (s.log.dvEcho || 0) + 1; rtLine(s, "info", "Léo se tait (quelqu'un répète sa devinette)");
@@ -5967,7 +5979,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       R0.hinted = true;
       dvNote(s, base + "dis gentiment que ce n'est pas ça et donne cet indice : « " + R0.h + " ». Ne donne PAS la réponse.");
     } else {
-      dvNote(s, base + "dis gentiment que ce n'est pas ça, en quelques mots, sans indice et sans la réponse.");
+      dvNote(s, base + "dis gentiment que ce n'est pas ça, en 5 mots maximum (« Non, ce n'est pas ça ! »), sans indice et sans la réponse, puis tais-toi pour les laisser réfléchir.");
     }
     return true;
   }
@@ -6610,7 +6622,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         }
         else if (s.riddle && Date.now() - s.riddle.at < 120000) {   // v93 : devinette en cours → la page lit d'abord la phrase (écho, bonne réponse, abandon…)
           s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.dvItem = ev.item_id;
-          s.replyTimer = setTimeout(() => { if (LRT.S === s && s.dvItem === ev.item_id) { s.replyTimer = null; s.dvItem = null; rtReply(); } }, 4000);   // secours : pas de texte → comme avant
+          s.replyTimer = setTimeout(() => { if (LRT.S === s && s.dvItem === ev.item_id) { s.replyTimer = null; s.dvItem = null; LRT.face = "listening"; rtLine(s, "info", "Devinette : son sans paroles comprises → Léo attend"); } }, 6000);   /* v153 : pas de texte → Léo ne dit RIEN (avant il pouvait inventer « gagné ») */
           LRT.face = "listening";
         }
         else {   /* v143 : on attend la phrase écrite (1,2 s max) : bruit, écho de Léo ou « euh… » ne le font plus repartir */
@@ -6681,6 +6693,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         s.stopAt = 0;
         break;
       case "output_audio_buffer.stopped":
+        s.leoStopAt = Date.now();   /* v153 */
         if (LRT.nextGame) setTimeout(() => gameNextKick(s), LRT.nextGame.kind === "quiz" ? 2500 : 900);   /* v148 (v149 : 2,5 s pour voir la réponse du quiz) */
       case "output_audio_buffer.cleared":
         s.leoSpeaking = false; if (LRT.face === "speaking") LRT.face = "listening"; R.lastActivity = Date.now();
