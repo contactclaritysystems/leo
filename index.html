@@ -551,7 +551,7 @@
       <path id="grimWink" class="happyEye" style="display:none" d="M226 150 Q272 176 318 150"/>
       <text class="qmark" x="330" y="96">?</text>
       <g class="stars"><path d="M60 60 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6z"/><path d="M340 290 l5 11 11 5 -11 5 -5 11 -5 -11 -11 -5 11 -5z"/></g>
-      <g class="dots"><circle cx="300" cy="60" r="7"/><circle cx="322" cy="48" r="7"/><circle cx="344" cy="36" r="7"/></g>
+      <g class="dots"><circle cx="312" cy="104" r="7"/><circle cx="331" cy="92" r="7"/><circle cx="350" cy="80" r="7"/></g>
       <text class="zzz" x="300" y="84">Z z</text>
     </svg>
   </div>
@@ -4929,7 +4929,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const el = rob("robotStatus");
     el.textContent = t || "";
     // v69 : seuls les vrais problèmes (micro, réseau) restent affichés ; le reste est caché
-    el.classList.toggle("err", /Oups|refusé|Impossible|pas réussi|^🎤 /.test(t || ""));
+    el.classList.toggle("err", /Oups|refusé|Impossible|pas réussi|^🎤 |^😕|Confirme|Limite|indisponible|déjà en cours|Trop de/.test(t || ""));   // v117 : les erreurs de démarrage sont visibles
   }
   function audioCtx() {
     if (!R.ctx) {
