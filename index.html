@@ -108,6 +108,8 @@
   dialog select, dialog textarea, dialog input:not([type=checkbox]):not([type=range]) { width: 100%; }
   dialog input[type=range] { width: 100%; }
   #settingsDialog { padding: 0; overflow: hidden; width: min(96vw, 760px); }
+  /* v136 : la fenêtre du code parent reste EN HAUT de l'écran, au-dessus du clavier */
+  #pinDialog[open] { position: fixed; top: calc(14px + env(safe-area-inset-top)); bottom: auto; left: 0; right: 0; margin: 0 auto; transform: none; width: min(92vw, 460px); }
   /* v135 : Espace parent plus simple et plus joli */
   #settingsDialog .tabs { display: flex; overflow-x: auto; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   #settingsDialog .tabs::-webkit-scrollbar { display: none; }
@@ -516,7 +518,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v135</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v136</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -676,7 +678,7 @@
 <dialog id="pinDialog">
   <form id="pinForm">
     <h2>🔒 Espace parent</h2>
-    <label>Code parent <input id="pinAsk" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <label>Code parent <input id="pinAsk" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" oninput="if(this.value.replace(/\D/g,'').length===4&&this.form&&this.form.requestSubmit)this.form.requestSubmit()"></label>
     <p class="note" id="pinError" style="color:#fbbf24"></p>
     <button type="button" id="pinForgot" class="small-btn grey">Code oublié ? Le recevoir par mail</button>
     <div class="dialog-actions"><button type="button" id="pinCancel" class="small-btn grey">Annuler</button><button class="small-btn" type="submit">Ouvrir</button></div>
@@ -726,7 +728,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v135</p>
+        <p class="note" style="text-align:center">Léo v136</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
