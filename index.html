@@ -784,6 +784,10 @@
           <input type="text" id="memNew" maxlength="200" autocomplete="off" placeholder="ex. : fait du foot le mercredi, poste attaquant">
           <button type="button" id="memAdd" class="small-btn">Ajouter</button>
           <div id="memChunks"></div>
+          <h4 style="margin:14px 0 6px">📋 Coller plusieurs souvenirs d’un coup (v103)</h4>
+          <p class="note">Une ligne = un souvenir (200 caractères max). Une ligne « ## Prénom » (ou « ## Famille », « ## Léo ») choisit pour qui sont les lignes suivantes. Les souvenirs collés comptent comme confirmés par toi.</p>
+          <textarea id="memBulk" rows="8" placeholder="## Nyno&#10;- Fait du karaté&#10;## Famille&#10;- Le jeu préféré de la famille : le personnage mystère"></textarea>
+          <button type="button" id="memBulkGo" class="small-btn">📥 Ajouter tous ces souvenirs</button>
           <p style="margin-top:14px">
             <button type="button" id="memImport" class="small-btn grey">📥 Importer l’ancienne mémoire de Léo</button>
             <button type="button" id="memWipe" class="small-btn grey">🗑️ Tout effacer pour cette personne</button>
@@ -6385,6 +6389,24 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     $$("memAdd").onclick = async () => {
       const v = $$("memNew").value.trim(); if (v.length < 3) return;
       try { await memPar({ action: "add", who: $$("memWho").value, content: v }); $$("memNew").value = ""; memRefresh(); } catch (e) { memMsg("😕 " + e.message); }
+    };
+    $$("memBulkGo").onclick = async () => {   // v103 : collage en masse
+      const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+      const target = (h) => { const n = norm(h); if (n === "leo" || n.startsWith("leoson") || n.startsWith("histoire")) return "__leo__"; if (n.startsWith("famille") || n === "tous" || n === "toutelafamille") return "__famille__"; const p = profiles.find((x) => norm(x.name) === n) || profiles.find((x) => n && (norm(x.name).startsWith(n) || n.startsWith(norm(x.name)))); return p ? p.id : null; };
+      let who = $$("memWho").value, ok = 0, bad = [], skip = 0;
+      const lines = String($$("memBulk").value || "").split(/\r?\n/);
+      for (const raw of lines) {
+        const l = raw.trim(); if (!l) continue;
+        const h = l.match(/^#+\s*(.+)$/);
+        if (h) { const t = target(h[1]); if (t) who = t; else { bad.push(h[1].trim()); who = null; } continue; }
+        if (!who) { skip++; continue; }
+        const v = l.replace(/^[-•*]\s*/, "").slice(0, 200); if (v.length < 3) continue;
+        memMsg("Ajout… " + (ok + 1));
+        try { await memPar({ action: "add", who, content: v }); ok++; } catch (e) { memMsg("😕 " + e.message + " (après " + ok + " souvenirs)"); memRefresh(); return; }
+      }
+      if (ok) $$("memBulk").value = "";
+      await memRefresh();
+      memMsg("✅ " + ok + " souvenir(s) ajouté(s)." + (bad.length ? " ⚠️ Prénom(s) inconnu(s), lignes ignorées : " + bad.join(", ") + " (crée d’abord le profil avec ce prénom)." : "") + (skip ? " " + skip + " ligne(s) sans « ## Prénom » au-dessus ignorée(s)." : ""));
     };
     $$("memImport").onclick = async () => {
       memMsg("Import en cours…"); let n = 0;
