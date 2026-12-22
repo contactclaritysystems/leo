@@ -437,6 +437,7 @@
   #robotHeard.ignored { display: none !important; }
   #robotStatus:not(.err) { visibility: hidden !important; }
   #robotStatus.err { color: #fca5a5 !important; }
+  #robotStatus.info { visibility: visible !important; color: #93c5fd !important; }
   /* v115 : en paysage (robot / app plein écran), le visage est centré pour de vrai : un peu moins grand et descendu,
      les sourcils ne touchent plus le haut et la bouche reste au-dessus des sous-titres */
   @media (orientation: landscape) {
@@ -487,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v118</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v119</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -4930,7 +4931,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const el = rob("robotStatus");
     el.textContent = t || "";
     // v69 : seuls les vrais problèmes (micro, réseau) restent affichés ; le reste est caché
-    el.classList.toggle("err", /Oups|refusé|Impossible|pas réussi|^🎤 |^😕|Confirme|Limite|indisponible|déjà en cours|Trop de/.test(t || ""));   // v117 : les erreurs de démarrage sont visibles
+    el.classList.toggle("err", /Oups|refusé|Impossible|pas réussi|^🎤 |^😕|Confirme|Limite|indisponible|déjà en cours|Trop de/.test(t || ""));
+    el.classList.toggle("info", /^📥|^⏳/.test(t || ""));   // v119 : chargement des oreilles visible   // v117 : les erreurs de démarrage sont visibles
   }
   function audioCtx() {
     if (!R.ctx) {
@@ -6535,10 +6537,19 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       await slLoadLib();
       const cache = await caches.open(SL_CACHE);
       let res = await cache.match(SL_MODEL);
-      if (!res) {
-        robotStatus("Je télécharge mes oreilles (une seule fois, 40 Mo)…");
+      if (!res) {   // v119 : téléchargement visible, avec le pourcentage (une seule fois par app / navigateur)
+        robotStatus("📥 Je télécharge mes oreilles (une seule fois, 40 Mo)…");
         const r = await fetch(SL_MODEL); if (!r.ok) throw Error("modèle introuvable (" + r.status + ")");
-        await cache.put(SL_MODEL, r.clone()); res = await cache.match(SL_MODEL) || r;
+        const tot = Number(r.headers.get("content-length")) || 0, rd = r.body && r.body.getReader ? r.body.getReader() : null;
+        let blob;
+        if (rd) {
+          const parts = []; let got = 0, last = -1;
+          for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const pc = tot ? Math.floor(got * 100 / tot) : -1; if (pc !== last && pc % 5 === 0) { last = pc; robotStatus("📥 Je télécharge mes oreilles (une seule fois) : " + (pc >= 0 ? pc + " %" : Math.round(got / 1e6) + " Mo") + "…"); } }
+          blob = new Blob(parts);
+        } else blob = await r.blob();
+        try { await cache.put(SL_MODEL, new Response(blob)); } catch {}
+        res = new Response(blob);
+        robotStatus("⏳ J'installe mes oreilles…");
       }
       const t0 = performance.now();
       SL.model = await Vosk.createModel(URL.createObjectURL(await res.blob()));
@@ -6601,7 +6612,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       SL.src.connect(node); node.connect(SL.ctx.destination);
       if (!SL.model) { LRT.face = "thinking"; robotStatus("⏳ J'ouvre mes oreilles…"); }
       const t0 = performance.now();
-      await pm;
+      await Promise.race([pm, new Promise((_, ko) => setTimeout(() => ko(Error("oreilles trop longues à charger")), 120000))]);
       if (SL.node !== node) return false;   // arrêté pendant le chargement
       slRecognizer();
       const late = SL.ring.slice();   // ce qui a été dit pendant le chargement
@@ -6611,7 +6622,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       SL.readyMs = Math.round(performance.now() - t0);
       if (!SL.gesture) SL.auto = true;   // v92 : démarré sans aucun toucher
       rob("hfTap").classList.remove("show");
-      if (!LRT.active && !LRT.waking) { LRT.face = "listening"; earSet("👂"); robotStatus("👂 Dis « Salut Léo » ou touche mon visage !"); }
+      if (!LRT.active && !LRT.waking) { LRT.face = "listening"; earSet("👂"); robotStatus(""); }
       return true;
     } catch (e) {
       SL.err = e.message || String(e); SL.errName = (e && e.name) || ""; SL.fails = (SL.fails || 0) + 1; slStop();
