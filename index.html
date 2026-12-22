@@ -107,7 +107,14 @@
   dialog, dialog * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   dialog select, dialog textarea, dialog input:not([type=checkbox]):not([type=range]) { width: 100%; }
   dialog input[type=range] { width: 100%; }
-  #settingsDialog { padding: 0; overflow: hidden; width: min(96vw, 760px); }
+  #settingsDialog { padding: 0; overflow: hidden; width: min(96vw, 980px); }
+  /* v137 : calendrier à gauche, rendez-vous du jour à droite */
+  @media (min-width: 700px) {
+    #settingsDialog [data-pane="agenda"]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+    #settingsDialog [data-pane="agenda"] > .note { grid-column: 1 / -1; }
+    #settingsDialog [data-pane="agenda"] > .card:nth-of-type(2) { position: sticky; top: 0; max-height: 70vh; max-height: 70dvh; overflow-y: auto; }
+    .calgrid .day { height: 50px !important; }
+  }
   /* v136 : la fenêtre du code parent reste EN HAUT de l'écran, au-dessus du clavier */
   #pinDialog[open] { position: fixed; top: calc(14px + env(safe-area-inset-top)); bottom: auto; left: 0; right: 0; margin: 0 auto; transform: none; width: min(92vw, 460px); }
   /* v135 : Espace parent plus simple et plus joli */
@@ -518,7 +525,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v136</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v137</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -728,7 +735,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v136</p>
+        <p class="note" style="text-align:center">Léo v137</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
