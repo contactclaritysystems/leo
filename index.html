@@ -656,6 +656,7 @@
 <dialog id="faceDlg" style="max-width:520px;width:92vw;border:0;border-radius:18px;padding:16px">
   <div id="faceVid"></div>
   <p id="faceMsg" style="font-size:18px;text-align:center;margin:12px 0"></p>
+  <button type="button" id="faceShot" class="small-btn" style="font-size:20px;padding:12px 22px;margin-right:10px" disabled>📸 Prendre la photo</button>
   <button type="button" id="faceClose" class="small-btn">Fermer</button>
 </dialog>
 <dialog id="settingsDialog">
@@ -6655,10 +6656,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     FACE.stream = null;
   }
   async function faceRead(v) {   // le plus grand visage devant la caméra
-    const all = await faceapi.detectAllFaces(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks(true).withFaceDescriptors();
-    if (!all.length) return null;
-    all.sort((a, b) => b.detection.box.area - a.detection.box.area);
-    return all[0];
+    const r = await faceDetectBest(v, 224, 0.45);   // v107 : réessaie sur une image éclaircie si la pièce est sombre
+    return r ? r.best : null;
   }
   function faceMatch(desc) {   // prudent : il faut être proche ET nettement plus proche que les autres
     const F = facesAll(), d = [];
@@ -6725,26 +6724,53 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
 
   // ---- apprendre un visage (Espace parent) ----
+  // v107 : détection plus tolérante + image éclaircie si la pièce est sombre
+  function faceBright(v, k) {
+    const c = document.createElement("canvas"); c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+    const g = c.getContext("2d"); g.filter = "brightness(" + k + ") contrast(1.15)"; g.drawImage(v, 0, 0, c.width, c.height); return c;
+  }
+  async function faceDetectBest(v, size, thr) {
+    const opt = new faceapi.TinyFaceDetectorOptions({ inputSize: size, scoreThreshold: thr });
+    for (const src of [v, faceBright(v, 1.6), faceBright(v, 2.3)]) {
+      const all = await faceapi.detectAllFaces(src, opt).withFaceLandmarks(true).withFaceDescriptors();
+      if (all.length) { all.sort((a, b) => b.detection.box.area - a.detection.box.area); return { best: all[0], n: all.length }; }
+    }
+    return null;
+  }
+  // ---- apprendre un visage (Espace parent) — v107 : bouton « Prendre la photo » + automatique, plus tolérant ----
   async function faceLearn(p) {
-    const dlg = $("faceDlg"), msg = $("faceMsg"), vbox = $("faceVid");
-    dlg.showModal(); msg.textContent = "Préparation de la caméra…";
-    const got = [];
+    const dlg = $("faceDlg"), msg = $("faceMsg"), vbox = $("faceVid"), shot = $("faceShot");
+    const NEED = 5, got = [];
+    dlg.showModal(); shot.disabled = true;
+    msg.textContent = FACE.loaded ? "Ouverture de la caméra…" : "Chargement de la reconnaissance des visages (la 1re fois, ~10 s)…";
+    const add = (r, how) => { got.push(Array.from(r.descriptor, (x) => Math.round(x * 1e4) / 1e4)); msg.textContent = "📸 " + got.length + " / " + NEED + (how ? " (" + how + ")" : "") + " — tourne un tout petit peu la tête, " + p.name + " !"; };
     try {
-      await faceLoad();
+      await faceLoad(); FACE.loaded = true;
       const v = await camOpen();
       vbox.replaceChildren(v); v.style.cssText = "width:100%;border-radius:14px;transform:scaleX(-1)";
-      const end = Date.now() + 25e3;
-      while (got.length < 6 && Date.now() < end && dlg.open) {
-        const all = await faceapi.detectAllFaces(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.6 })).withFaceLandmarks(true).withFaceDescriptors();
-        if (all.length === 1) { got.push(Array.from(all[0].descriptor, (x) => Math.round(x * 1e4) / 1e4)); msg.textContent = "📸 " + got.length + " / 6 — bouge un peu la tête, " + p.name + " !"; await fSleep(450); }
-        else msg.textContent = all.length > 1 ? "Une seule personne devant la caméra, s'il te plaît." : p.name + ", regarde l'écran, bien en face, dans la lumière.";
-        await fSleep(120);
+      msg.textContent = p.name + " : regarde l'écran. Appuie sur 📸 (" + NEED + " photos), ou attends, je prends aussi les photos tout seul.";
+      let busy = false;
+      shot.disabled = false;
+      shot.onclick = async () => {
+        if (busy || got.length >= NEED) return; busy = true; shot.disabled = true;
+        try { const r = await faceDetectBest(v, 416, 0.3); if (r) add(r.best, "photo"); else msg.textContent = "😕 Pas de visage sur cette photo : rapproche-toi (50 cm) et allume une lampe face à toi, puis réappuie."; }
+        catch {} finally { busy = false; shot.disabled = got.length >= NEED; }
+      };
+      const end = Date.now() + 40e3;
+      while (got.length < NEED && Date.now() < end && dlg.open) {
+        if (!busy) {
+          busy = true;
+          try { const r = await faceDetectBest(v, 320, 0.45); if (r && got.length < NEED) { add(r.best, ""); await fSleep(700); } } catch {} finally { busy = false; }
+        }
+        await fSleep(250);
       }
-      if (got.length >= 4) {
+      shot.disabled = true; shot.onclick = null;
+      if (got.length >= 3) {
         const F = facesAll(); F[p.id] = got; saveJSON(FACES_KEY, F);
-        msg.textContent = "✅ C'est bon, je reconnaîtrai " + p.name + " !";
-      } else if (dlg.open) msg.textContent = "😕 Je n'ai pas bien vu le visage. Réessaie avec plus de lumière.";
+        msg.textContent = "✅ C'est bon, je reconnaîtrai " + p.name + " ! (" + got.length + " photos)";
+      } else if (dlg.open) msg.textContent = "😕 Seulement " + got.length + " photo(s). Rapproche-toi, mets une lampe face à toi, et recommence.";
     } catch (e) { msg.textContent = "😕 " + ((e && e.name === "NotAllowedError") ? "Caméra refusée : dans Safari, bouton « aA » › Réglages du site web › Caméra › Autoriser." : (e && e.message) || String(e)); }
+    shot.disabled = true; shot.onclick = null;
     if (!LRT.active) camClose();
     faceList();
   }
