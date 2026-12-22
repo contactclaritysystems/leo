@@ -5844,8 +5844,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (name === "petit_bac") {   // v106 : petit bac — lettre / syllabe + catégorie tirées par la page, adaptées à l'âge, sans répétition
       const s = LRT.S, nn = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
       const j = nn(a.joueur), pj = j ? profiles.find((x) => nn(x.name) === j || nn(x.name).startsWith(j)) : null;
-      const ages = j ? [pj ? Number(pj.age) || 9 : 9] : profiles.map((x) => Number(x.age) || 9);
-      const age = Math.min(...(ages.length ? ages : [Number((currentProfile() || {}).age) || 9]));
+      // v113 : âge du joueur nommé, sinon de la personne qui parle à Léo (plus jamais « le plus petit de la famille » par défaut)
+      const cp = currentProfile(), age = pj ? (Number(pj.age) || 9) : (Number(cp && cp.age) || 9);
       const used = LRT.bacUsed || (LRT.bacUsed = new Set());
       const pick = (arr) => { const free = arr.filter((x) => !used.has(JSON.stringify(x))); const L = free.length ? free : arr; const x = L[Math.floor(Math.random() * L.length)]; used.add(JSON.stringify(x)); return x; };
       let out;
@@ -5858,7 +5858,12 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const x = pick(cats.flatMap((c) => lets.map((l) => [c, l])));
         out = { lettre: x[1], categorie: x[0], consigne: "Demande « " + x[0] + " qui commence par la lettre " + x[1] + " », puis 3, 2, 1, c'est parti, et attends." };
       }
-      if (s) { s.log.bac = (s.log.bac || 0) + 1; rtLine(s, "info", "Petit bac : " + out.categorie + " / " + (out.lettre || out.syllabe) + (a.joueur ? " pour " + a.joueur : "")); }
+      // v113 : une partie = 5 manches enchaînées, sans demander à chaque fois si on continue
+      const B = LRT.bac && Date.now() - LRT.bac.at < 10 * 60e3 && LRT.bac.n < 5 ? LRT.bac : (LRT.bac = { n: 0 });
+      B.n++; B.at = Date.now();
+      out.manche = B.n + " sur 5";
+      out.consigne += B.n < 5 ? " C'est la manche " + B.n + " sur 5. Après la réponse (bravo ou correction), ENCHAÎNE DIRECTEMENT la manche suivante en rappelant l'outil petit_bac : ne demande PAS si on veut continuer ni changer de thème." : " C'est la DERNIÈRE manche (5 sur 5). Après la réponse, annonce le score final et le gagnant, puis demande seulement là si on refait une partie.";
+      if (s) { s.log.bac = (s.log.bac || 0) + 1; rtLine(s, "info", "Petit bac " + B.n + "/5 : " + out.categorie + " / " + (out.lettre || out.syllabe) + (a.joueur ? " pour " + a.joueur : "")); }
       return Object.assign({ ok: true, age_joueur: age }, out);
     }
     if (name === "personnage") {   // v96
