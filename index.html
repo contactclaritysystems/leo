@@ -5838,7 +5838,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const d = await r.json().catch(() => ({}));
       if (!r.ok || d.error) return { erreur: d.error || "erreur " + r.status, consigne: "Dis simplement que tu n'as pas réussi à trouver, sans détail technique." };
       if (d.sujet_parent) return { sujet_parent: true, consigne: "C'est un sujet réservé aux parents : réponds gentiment que c'est une question à poser à papa ou maman." };
-      return Object.assign(d, { consigne: a.type === "meteo" ? "Dis la météo en une ou deux phrases naturelles (température et ciel ; demain si on le demande ; un petit conseil s'il pleut ou s'il fait froid)." : "Dis l'essentiel avec tes mots, en une ou deux phrases." });
+      const deja = " Tu as DÉJÀ dit que tu regardais : ne le redis pas (pas de « je regarde », « voyons », « alors »), commence DIRECTEMENT par la réponse.";   // v110
+      return Object.assign(d, { consigne: (a.type === "meteo" ? "Dis la météo en une ou deux phrases naturelles (température et ciel ; demain si on le demande ; un petit conseil s'il pleut ou s'il fait froid)." : "Dis l'essentiel avec tes mots, en une ou deux phrases.") + deja });
     }
     if (name === "petit_bac") {   // v106 : petit bac — lettre / syllabe + catégorie tirées par la page, adaptées à l'âge, sans répétition
       const s = LRT.S, nn = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
