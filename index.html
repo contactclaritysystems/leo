@@ -6122,7 +6122,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const age = Number(p.age) || 9;
       const d = await rtCall({ action: "start", sdp: offer.sdp, voice: rtVoice(), eagerness: "auto", maxSec: 900, profileKind: age >= 16 ? "adult" : "child", profileName: p.name, profileAge: age, memToken: memToken(), personId: p.id });
       if (LRT.S !== s) { rtCall({ action: "stop", sid: d.sid, reason: "annulé" }, true).catch(() => {}); return; }
-      s.sid = d.sid; s.greeting = (LRT.faceOk || LRT.switchFrom ? d.greeting : "Personne n'a encore été reconnu : NE DIS AUCUN PRÉNOM. Dis seulement un petit bonjour joyeux, par exemple « Coucou, je suis là ! » (6 mots maximum).") + " La conversation COMMENCE : ne dis jamais au revoir, bonne journée, bonne soirée, bonne nuit ni à bientôt.";   // v104
+      s.sid = d.sid; s.greeting = d.greeting + " Formule SIMPLE et naturelle, 6 mots maximum, par exemple « Salut Anthony ! » ou « Coucou Nyno, ça va ? ». Jamais « mon vieux pote », « je suis là pour parler », « je suis prêt », « me voilà », ni au revoir, bonne journée, bonne soirée, bonne nuit ou à bientôt : la conversation COMMENCE.";   // v111 : prénom gardé, phrases bizarres interdites
       s.log.mem = d.memory || null; s.mem.on = !!(d.memory && d.memory.on);   // v89
       if (s.firstText) rtLine(s, "PERSONNE", s.firstText + " (phrase de réveil)");
       if (s.firstText && s.mem.on) s.mem.pend.push(s.firstText);
