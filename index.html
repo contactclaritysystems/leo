@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v122</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v123</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -5896,7 +5896,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const p = currentProfile(), enfant = !(p && (Number(p.age) || 9) >= 16);
       const s = LRT.S; if (s) { s.log.tv = (s.log.tv || 0) + 1; rtLine(s, "info", "Télé : " + (a.action || "?") + (a.recherche ? " « " + a.recherche + " »" : "") + (a.tele ? " sur " + a.tele : "")); }
       if (!tvAllowed(s, String(a.action || ""))) { if (s) { s.log.tvBlk = (s.log.tvBlk || 0) + 1; rtLine(s, "info", "Télé : commande « " + (a.action || "?") + " » BLOQUÉE (personne ne l'a demandée)"); } return { ignore: true, consigne: "Personne ne t'a demandé ça (c'était sûrement la musique). Ne touche pas à la télé et ne dis RIEN." }; }
-      const d = await tvCall({ action: "command", what: String(a.action || ""), recherche: String(a.recherche || "").slice(0, 120), tele: String(a.tele || "").slice(0, 40), fois: Math.max(1, Math.min(10, Number(a.fois) || 1)), enfant });   // v101 : fois
+      let d;
+      try { d = await tvCall({ action: "command", what: String(a.action || ""), recherche: String(a.recherche || "").slice(0, 120), tele: String(a.tele || "").slice(0, 40), fois: Math.max(1, Math.min(10, Number(a.fois) || 1)), enfant }); }   // v101 : fois
+      catch (e) { const m = (e && e.message) || "la télé ne répond pas"; if (s) rtLine(s, "info", "Télé : échec — " + m); return { erreur: m, consigne: "Ça n'a PAS marché : ne dis surtout pas que c'est fait. Explique le problème en une phrase simple : " + m + "." }; }   // v123
       if (s) { if (["mettre", "reprendre", "suivante", "precedente"].includes(a.action)) s.tvOn = true; else if (["pause", "stop", "eteindre"].includes(a.action)) s.tvOn = false; }   // v100
       // v102 : Léo annonce le titre court (« C'est bon, j'ai mis : Cœur blanc ! »), aussi pour suivante / précédente
       let court = "";
@@ -5906,7 +5908,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       }
       delete d.file; delete d.titre; if (court) d.titre_court = court;
       if (s && court) rtLine(s, "info", "Télé : « " + court + " »");
-      return Object.assign(d, { consigne: court ? "Dis seulement, joyeusement : « C'est bon, j'ai mis : " + court + " ! » (ce titre court tel quel, rien de plus long)." : a.action === "mettre" ? "Dis en quelques mots ce que tu as mis." : a.action === "pub" ? "Dis juste « C'est fait ! ». (Si la pub reste, c'est que le bouton Ignorer n'est pas encore là : on pourra redemander dans quelques secondes — ne le dis que si on te dit que ça n'a pas marché.)" : "Confirme en deux ou trois mots." });
+      const surTv = d.tele ? " sur la télé « " + d.tele + " »" : "";   // v123 : il dit sur quelle télé
+      return Object.assign(d, { consigne: court ? "Dis seulement, joyeusement : « C'est bon, j'ai mis " + court + surTv + " ! » (ce titre court tel quel, rien de plus long)." : a.action === "mettre" ? "Dis en quelques mots ce que tu as mis." : a.action === "pub" ? "Dis juste « C'est fait ! ». (Si la pub reste, c'est que le bouton Ignorer n'est pas encore là : on pourra redemander dans quelques secondes — ne le dis que si on te dit que ça n'a pas marché.)" : "Confirme en deux ou trois mots." });
     }
     if (name === "grimace") {   // v94 : instantané, sur l'iPad
       const t = grimDo(String(a.type || "au_hasard"));
