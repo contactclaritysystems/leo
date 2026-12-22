@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v119</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v120</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -6684,7 +6684,14 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   window.addEventListener("online", () => slRearm());     // v92 : retour du Wi-Fi
   // le 1er toucher après l'ouverture de la page débloque le micro et le son (règle d'Apple) — secours si le démarrage auto échoue
   document.addEventListener("pointerdown", () => { if (SL) SL.gesture = true; if (slOn() && rtOn() && R.on && !SL.on && !LRT.active && !LRT.waking) { rtPrime(); slStart(); } }, true);
-  setTimeout(() => { if (R.on) slStart(); }, 600);   // v92 : à l'ouverture, Léo s'allume tout seul (micro d'abord, puis le son)
+  // v120 : à l'ouverture, Léo démarre DIRECTEMENT une conversation (on peut lui parler tout de suite) ;
+  // ses oreilles « Salut Léo » se chargent pendant ce temps et prennent le relais quand la conversation s'arrête.
+  function autoTalkOn() { try { return localStorage.getItem("leo_auto_conv_v120") !== "0"; } catch { return true; } }
+  setTimeout(() => {
+    if (!R.on) return;
+    if (autoTalkOn() && rtOn() && !LRT.active && !LRT.waking && !document.hidden) { slModel().catch(() => {}); rtPrime(); rtWake(); }
+    else slStart();
+  }, 600);
   // v92 : surveillance — si l'oreille s'est coupée (veille, coupure, erreur), elle se rallume seule, sans recharger la page
   setInterval(() => {
     if (!SL || SL.on || SL.needTap || document.hidden || !R.on || !slOn() || !rtOn() || LRT.active || LRT.waking) return;
