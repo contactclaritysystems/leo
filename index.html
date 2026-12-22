@@ -6390,7 +6390,15 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const v = $$("memNew").value.trim(); if (v.length < 3) return;
       try { await memPar({ action: "add", who: $$("memWho").value, content: v }); $$("memNew").value = ""; memRefresh(); } catch (e) { memMsg("😕 " + e.message); }
     };
-    $$("memBulkGo").onclick = async () => {   // v103 : collage en masse
+    let memBulkBusy = false;
+    $$("memBulkGo").onclick = async () => {   // v103 : collage en masse (v105 : un seul envoi à la fois + jamais de doublon)
+      if (memBulkBusy) return; memBulkBusy = true; $$("memBulkGo").disabled = true;
+      try { await memBulkRun(); } finally { memBulkBusy = false; $$("memBulkGo").disabled = false; }
+    };
+    async function memBulkRun() {
+      const seen = {}, key = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+      const known = async (w) => { if (!seen[w]) { seen[w] = new Set(); try { const d = await memPar({ action: "list", who: w }); (d.memories || []).forEach((m) => seen[w].add(key(m.content))); } catch {} } return seen[w]; };
+      let dup = 0;
       const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
       const target = (h) => { const n = norm(h); if (n === "leo" || n.startsWith("leoson") || n.startsWith("histoire")) return "__leo__"; if (n.startsWith("famille") || n === "tous" || n === "toutelafamille") return "__famille__"; const p = profiles.find((x) => norm(x.name) === n) || profiles.find((x) => n && (norm(x.name).startsWith(n) || n.startsWith(norm(x.name)))); return p ? p.id : null; };
       let who = $$("memWho").value, ok = 0, bad = [], skip = 0;
@@ -6401,13 +6409,14 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (h) { const t = target(h[1]); if (t) who = t; else { bad.push(h[1].trim()); who = null; } continue; }
         if (!who) { skip++; continue; }
         const v = l.replace(/^[-•*]\s*/, "").slice(0, 200); if (v.length < 3) continue;
+        const K = await known(who); if (K.has(key(v))) { dup++; continue; } K.add(key(v));
         memMsg("Ajout… " + (ok + 1));
         try { await memPar({ action: "add", who, content: v }); ok++; } catch (e) { memMsg("😕 " + e.message + " (après " + ok + " souvenirs)"); memRefresh(); return; }
       }
       if (ok) $$("memBulk").value = "";
       await memRefresh();
-      memMsg("✅ " + ok + " souvenir(s) ajouté(s)." + (bad.length ? " ⚠️ Prénom(s) inconnu(s), lignes ignorées : " + bad.join(", ") + " (crée d’abord le profil avec ce prénom)." : "") + (skip ? " " + skip + " ligne(s) sans « ## Prénom » au-dessus ignorée(s)." : ""));
-    };
+      memMsg("✅ " + ok + " souvenir(s) ajouté(s)." + (dup ? " " + dup + " déjà connu(s), pas recopié(s)." : "") + (bad.length ? " ⚠️ Prénom(s) inconnu(s), lignes ignorées : " + bad.join(", ") + " (crée d’abord le profil avec ce prénom)." : "") + (skip ? " " + skip + " ligne(s) sans « ## Prénom » au-dessus ignorée(s)." : ""));
+    }
     $$("memImport").onclick = async () => {
       memMsg("Import en cours…"); let n = 0;
       try {
