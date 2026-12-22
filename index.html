@@ -268,6 +268,15 @@
   #gameBox.show { display: block; }
   #gameBox .gbig { color: #fff; font-size: 40px; font-weight: 800; letter-spacing: 6px; }
   #gameBox .gsmall { color: #93c5fd; font-size: 18px; margin-top: 4px; }
+  #gameBox .pendu { display: flex; align-items: center; gap: 18px; text-align: left; }
+  #gameBox .pdroite { display: flex; flex-direction: column; gap: 8px; }
+  #gameBox .pmot span { display: inline-block; min-width: 30px; text-align: center; margin: 0 3px; }
+  #gameBox .pmot .ok { color: #4ade80; } #gameBox .pmot .rate { color: #f87171; }
+  #gameBox .pdites { font-size: 20px; color: #e2e8f0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 52vw; }
+  #gameBox .plab { color: #94a3b8; font-size: 16px; }
+  #gameBox .lok, #gameBox .lko { font-weight: 800; padding: 1px 8px; border-radius: 8px; }
+  #gameBox .lok { background: #14532d; color: #86efac; }
+  #gameBox .lko { background: #450a0a; color: #fca5a5; text-decoration: line-through; }
   #earBadge { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(22px + env(safe-area-inset-right)); z-index: 4; font-size: 26px; opacity: .75; pointer-events: none; }   /* v114 : état de l'oreille « Salut Léo » */
   #hfTap .big { font-size: 64px; margin-bottom: 12px; }
   #micTest { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 300; background: #0b1220; overflow-y: auto; -webkit-overflow-scrolling: touch; }
@@ -529,7 +538,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v141</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v142</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -740,7 +749,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v141</p>
+        <p class="note" style="text-align:center">Léo v142</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -5986,7 +5995,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           const used = LRT.penduUsed || (LRT.penduUsed = new Set());
           let L = liste.filter((w) => !used.has(w)); if (!L.length) { used.clear(); L = liste; }
           const mot = L[Math.floor(Math.random() * L.length)]; used.add(mot);
-          LRT.pendu = { mot, ok: new Set(), ko: [], vies: age <= 7 ? 10 : 8 };
+          LRT.pendu = { mot, ok: new Set(), ko: [], vies: age <= 7 ? 10 : 8, max: age <= 7 ? 10 : 8 };
           const r = penduEtat(); gameShow(penduAff());
           return Object.assign(r, { consigne: "Annonce le pendu : un mot de " + mot.length + " lettres (il est affiché à l'écran), " + LRT.pendu.vies + " vies. Demande une première lettre." });
         }
@@ -6138,10 +6147,32 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function penduEtat() {
     const P = LRT.pendu, aff = penduAff(), fini = ![...P.mot].some((c) => !P.ok.has(c));
     const st = fini ? "gagne" : P.vies <= 0 ? "perdu" : "en_cours";
-    gameShow(st === "perdu" ? P.mot.split("").join(" ") : aff, (P.ko.length ? "❌ " + P.ko.join(" ") + " · " : "") + "❤️ " + Math.max(0, P.vies));
+    penduShow(st);
     const r = { affichage: aff, lettres_ratees: P.ko, vies_restantes: Math.max(0, P.vies), longueur: P.mot.length, statut: st };
     if (st !== "en_cours") r.mot = P.mot;
     return r;
+  }
+  /* v142 : vrai pendu à l'écran : dessin, mot en _ _ _, lettres déjà dites */
+  const PENDU_SVG = '<svg viewBox="0 0 120 140" width="130" height="150" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" fill="none">' +
+    '<line class="pp" x1="10" y1="132" x2="80" y2="132"/><line class="pp" x1="28" y1="132" x2="28" y2="10"/><line class="pp" x1="26" y1="10" x2="88" y2="10"/>' +
+    '<line class="pp" x1="28" y1="34" x2="52" y2="10"/><line class="pp" x1="88" y1="10" x2="88" y2="30" stroke="#facc15"/>' +
+    '<circle class="pp" cx="88" cy="42" r="12" stroke="#fca5a5"/><line class="pp" x1="88" y1="54" x2="88" y2="92" stroke="#fca5a5"/>' +
+    '<line class="pp" x1="88" y1="64" x2="72" y2="80" stroke="#fca5a5"/><line class="pp" x1="88" y1="64" x2="104" y2="80" stroke="#fca5a5"/>' +
+    '<line class="pp" x1="88" y1="92" x2="74" y2="116" stroke="#fca5a5"/><line class="pp" x1="88" y1="92" x2="102" y2="116" stroke="#fca5a5"/></svg>';
+  function penduShow(st) {
+    const P = LRT.pendu, g = document.getElementById("gameBox"); if (!P || !g) return;
+    const max = P.max || 8, err = max - Math.max(0, P.vies), parts = st === "perdu" ? 11 : Math.round((err / max) * 11);
+    const box = el("div", "pendu"), dess = el("div", "pdess"); dess.innerHTML = PENDU_SVG;
+    dess.querySelectorAll(".pp").forEach((p, i) => { p.style.display = i < parts ? "" : "none"; });
+    const droite = el("div", "pdroite");
+    const mot = el("div", "gbig pmot"); [...P.mot].forEach((c) => { const on = P.ok.has(c) || st !== "en_cours"; const sp = el("span", on ? (P.ok.has(c) ? "ok" : "rate") : "", on ? c : "_"); mot.append(sp); });
+    const dites = el("div", "pdites"); dites.append(el("span", "plab", "Lettres dites : "));
+    const toutes = [...P.ok].map((c) => [c, 1]).concat(P.ko.map((c) => [c, 0])).sort((a, b) => a[0].localeCompare(b[0]));
+    if (!toutes.length) dites.append(el("span", "plab", "aucune")); else toutes.forEach(([c, b]) => dites.append(el("span", b ? "lok" : "lko", c)));
+    const vies = el("div", "gsmall", st === "gagne" ? "🎉 Gagné !" : st === "perdu" ? "😢 Perdu… le mot était " + P.mot : "❤️ " + Math.max(0, P.vies) + " vie" + (P.vies > 1 ? "s" : "") + " · " + P.mot.length + " lettres");
+    droite.append(mot, dites, vies); box.append(dess, droite);
+    clearTimeout(LRT.gameT); g.replaceChildren(box); g.classList.add("show");
+    LRT.gameT = setTimeout(gameHide, (st === "en_cours" ? 10 : 1) * 60e3);
   }
   function gameShow(big, small) {
     const g = document.getElementById("gameBox"); if (!g) return;
