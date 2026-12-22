@@ -5829,6 +5829,17 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (a.quand === "maintenant" || !a.quand) j.maintenant = { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: rtWMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) };
       return j;
     }
+    if (name === "internet") {   // v109 : recherche Internet / météo (fonction leo-web)
+      if (!memToken()) return { erreur: "iPad pas relié", consigne: "Dis que papa ou maman doit d'abord activer la mémoire dans l'Espace parent." };
+      const p = currentProfile(), enfant = !(p && (Number(p.age) || 9) >= 16), s = LRT.S;
+      const body = a.type === "meteo" ? { action: "meteo", lieu: String(a.lieu || "").slice(0, 60) } : { action: "chercher", question: String(a.question || "").slice(0, 300), enfant };
+      if (s) { s.log.web = (s.log.web || 0) + 1; rtLine(s, "info", "Internet : " + (a.type === "meteo" ? "météo " + (a.lieu || "maison") : "« " + body.question + " »")); }
+      const r = await fetch(WEB_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(Object.assign({ token: memToken() }, body)) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.error) return { erreur: d.error || "erreur " + r.status, consigne: "Dis simplement que tu n'as pas réussi à trouver, sans détail technique." };
+      if (d.sujet_parent) return { sujet_parent: true, consigne: "C'est un sujet réservé aux parents : réponds gentiment que c'est une question à poser à papa ou maman." };
+      return Object.assign(d, { consigne: a.type === "meteo" ? "Dis la météo en une ou deux phrases naturelles (température et ciel ; demain si on le demande ; un petit conseil s'il pleut ou s'il fait froid)." : "Dis l'essentiel avec tes mots, en une ou deux phrases." });
+    }
     if (name === "petit_bac") {   // v106 : petit bac — lettre / syllabe + catégorie tirées par la page, adaptées à l'âge, sans répétition
       const s = LRT.S, nn = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
       const j = nn(a.joueur), pj = j ? profiles.find((x) => nn(x.name) === j || nn(x.name).startsWith(j)) : null;
@@ -6205,7 +6216,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
-      "Personnage mystère : " + (l.pm || 0) + " · Petit bac : " + (l.bac || 0) + " manche(s) · Télé : " + (l.tv || 0) + " commande(s), " + (l.tvIgn || 0) + " phrase(s) de musique ignorée(s), " + (l.tvBlk || 0) + " commande(s) bloquée(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
+      "Personnage mystère : " + (l.pm || 0) + " · Internet : " + (l.web || 0) + " recherche(s) · Petit bac : " + (l.bac || 0) + " manche(s) · Télé : " + (l.tv || 0) + " commande(s), " + (l.tvIgn || 0) + " phrase(s) de musique ignorée(s), " + (l.tvBlk || 0) + " commande(s) bloquée(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
       "Devinettes : " + (l.dvAsked ? l.dvAsked + " posée(s) · " + (l.dvOk || 0) + " trouvée(s) · " + (l.dvGiveUp || 0) + " langue au chat · " + (l.dvEcho || 0) + " répétition(s) ignorée(s)" : "aucune"),
       "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : "") + (SL ? (SL.auto ? " · démarrage AUTO sans toucher ✅" : SL.needTap ? " · toucher nécessaire au démarrage" : "") : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
@@ -6796,6 +6807,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
 
   /* ================= v95 : télés (fonction Supabase leo-tv, aucune clé dans la page) ================= */
   const TV_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-tv";
+  const WEB_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-web";   // v109
   async function tvCall(body) {
     const r = await fetch(TV_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(Object.assign({ token: memToken() }, body)) });
     const d = await r.json().catch(() => ({}));
