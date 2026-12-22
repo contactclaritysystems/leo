@@ -600,7 +600,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v153</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v154</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -813,7 +813,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v153</p>
+        <p class="note" style="text-align:center">Léo v154</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -5901,6 +5901,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE (devinette) : " + text }] } });
     rtReply();
   }
+  /* v154 : la réponse s'affiche (vert si trouvée), et reste visible 3 s avant la devinette suivante */
+  function dvShowAnswer(R0, ok) {
+    try { LRT.dvAnsAt = Date.now(); gameShow(ok ? "🎉" : "💡", ok ? "Bravo !" : "", { titre: R0.g === "blague" ? "😂 Blague" : "🤔 Devinette", texte: R0.a, cls: ok ? "reveal" : "gemo", fx: ok ? "win" : "" }); } catch {}
+  }
   function dvEnd(s) { if (s && s.riddle) { clearTimeout(s.riddle.abT); s.riddle = null; } }
   // v130 : est-ce une PROPOSITION de réponse adressée à Léo ? (sinon c'est une discussion entre nous → silence)
   function dvLooksLikeAnswer(w) {
@@ -5944,7 +5948,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (LRT.S !== s || s.riddle !== R0) return;
         s.log.dvGiveUp = (s.log.dvGiveUp || 0) + 1; rtLine(s, "info", "Langue au chat : Léo donne la réponse");
         dvEnd(s);
-        dvNote(s, "La personne donne sa langue au chat. Révèle la réponse de « " + R0.q + " » : « " + R0.a + " ». Avec plaisir, en une ou deux phrases courtes, puis propose d'en faire une autre.");
+        dvShowAnswer(R0, false);
+        dvNote(s, "La personne donne sa langue au chat. Dis : « La réponse était : " + R0.a + " » (avec plaisir, en une phrase)." + " Ensuite ENCHAÎNE TOUT DE SUITE, sans demander si on en veut une autre : dis une petite transition (« Allez, voyons si tu trouves celle-ci… », « Encore une ! », « Attention, celle-là est plus dure… » — varie), et appelle l'outil devinette (genre « " + (R0.g === "blague" ? "blague" : "devinette") + " ») pour la suivante. On arrête seulement si quelqu'un dit stop ou veut faire autre chose.");
       }, 2000);
       LRT.face = "listening";
       return true;
@@ -5953,7 +5958,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (dvGood(tx, R0.k)) {
       s.log.dvOk = (s.log.dvOk || 0) + 1; rtLine(s, "info", "Bonne réponse à la devinette");
       dvEnd(s);
-      dvNote(s, "BONNE RÉPONSE à « " + R0.q + " » (la réponse était : « " + R0.a + " »). Félicite en quelques mots joyeux, puis propose d'en faire une autre.");
+      dvShowAnswer(R0, true);
+      dvNote(s, "BONNE RÉPONSE à « " + R0.q + " ». Dis TOUJOURS d'abord : « Oui ! La réponse est : " + R0.a + " Bravo ! » (redis bien la réponse, puis félicite joyeusement)." + " Ensuite ENCHAÎNE TOUT DE SUITE, sans demander si on en veut une autre : dis une petite transition (« Allez, voyons si tu trouves celle-ci… », « Encore une ! », « Attention, celle-là est plus dure… » — varie), et appelle l'outil devinette (genre « " + (R0.g === "blague" ? "blague" : "devinette") + " ») pour la suivante. On arrête seulement si quelqu'un dit stop ou veut faire autre chose.");
       return true;
     }
     // d) demande d'indice
@@ -5974,7 +5980,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const base = "Devinette en cours : « " + R0.q + " ». On vient d'entendre : « " + tx.slice(0, 200) + " ». Si cette phrase n'est PAS une proposition de réponse qui t'est adressée (les personnes se parlent entre elles, réfléchissent à voix haute), appelle se_taire et ne dis rien. Si c'est une autre demande pour toi (un autre sujet), réponds-y normalement. Sinon, c'est une MAUVAISE réponse : ";
     if (R0.tries >= 3 || (R0.g === "blague" && R0.tries >= 2)) {
       dvEnd(s);
-      dvNote(s, base + "dis gentiment que ce n'est pas ça et révèle la réponse : « " + R0.a + " », puis propose d'en faire une autre.");
+      dvShowAnswer(R0, false);
+      dvNote(s, base + "dis gentiment que ce n'est pas ça et dis : « La réponse était : " + R0.a + " »." + " Ensuite ENCHAÎNE TOUT DE SUITE, sans demander si on en veut une autre : dis une petite transition (« Allez, voyons si tu trouves celle-ci… », « Encore une ! », « Attention, celle-là est plus dure… » — varie), et appelle l'outil devinette (genre « " + (R0.g === "blague" ? "blague" : "devinette") + " ») pour la suivante. On arrête seulement si quelqu'un dit stop ou veut faire autre chose.");
     } else if (R0.tries === 2 && R0.h && !R0.hinted) {
       R0.hinted = true;
       dvNote(s, base + "dis gentiment que ce n'est pas ça et donne cet indice : « " + R0.h + " ». Ne donne PAS la réponse.");
@@ -6271,7 +6278,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const s = LRT.S, p = currentProfile();
       const x = await dvPick(p || { id: "?", age: 9 }, a.genre);
       if (s) { dvEnd(s); s.riddle = { id: x.id, g: x.g, q: x.q, a: x.a, h: x.h, k: x.k, tries: 0, hinted: false, at: Date.now() }; s.log.dvAsked = (s.log.dvAsked || 0) + 1; rtLine(s, "info", "Devinette n°" + x.id + " (" + x.g + ")"); }
-      gameShow(x.g === "blague" ? "😂" : "🤔", "", { titre: x.g === "blague" ? "😂 Blague" : "🤔 Devinette", texte: x.q, cls: "gemo", min: 3 });
+      { const show = () => gameShow(x.g === "blague" ? "😂" : "🤔", "", { titre: x.g === "blague" ? "😂 Blague" : "🤔 Devinette", texte: x.q, cls: "gemo", min: 3 }); const wait = 3500 - (Date.now() - (LRT.dvAnsAt || 0)); if (wait > 0) setTimeout(show, wait); else show(); }   /* v154 */
       return { question: x.q, consigne: "Pose cette " + (x.g === "blague" ? "blague" : "devinette") + " avec tes mots, puis ARRÊTE-TOI et attends. Tu ne connais pas la réponse : n'en donne aucune, ni indice." };
     }
     if (name === "se_souvenir" || name === "retenir") {   // v89 : mémoire (fonction leo-memory)
