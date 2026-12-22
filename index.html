@@ -5677,6 +5677,15 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function dvTold(pid) { try { const o = JSON.parse(localStorage.getItem(DV_KEY) || "{}"); return Array.isArray(o[pid]) ? o[pid] : []; } catch { return []; } }
   function dvMark(pid, id, reset) { try { const o = JSON.parse(localStorage.getItem(DV_KEY) || "{}"); const l = reset ? [] : (Array.isArray(o[pid]) ? o[pid] : []); l.push(id); o[pid] = l.slice(-1000); localStorage.setItem(DV_KEY, JSON.stringify(o)); } catch {} }
   const dvNorm = (t) => rtWords(t).join(" ");
+  // v100 : MODE TÉLÉ — pendant qu'une vidéo/musique passe, Léo n'obéit qu'à son nom ou à une courte commande télé (les paroles des chansons sont ignorées)
+  const TV_CMD = { pause: ["pause", "attends", "attend"], reprendre: ["reprends", "reprend", "remets", "remet", "relance", "continue", "play"], suivante: ["suivante", "suivant", "prochaine", "prochain", "change", "zappe", "passe", "autre"], precedente: ["precedente", "precedent", "avant", "reviens", "retour", "derniere"], stop: ["arrete", "arretes", "stop", "coupe", "ferme", "quitte", "termine", "eteins"], volume_plus: ["monte", "augmente", "fort", "plus"], volume_moins: ["baisse", "diminue", "moins", "doucement"], eteindre: ["eteins", "eteint", "eteindre", "coupe", "ferme"] };
+  const TV_ALL = new Set([].concat(...Object.values(TV_CMD), ["mets", "met", "lance", "joue", "volume", "son", "musique", "video", "chanson", "tele"]));
+  function tvAddressed(tx) { const w = rtWords(tx); if (!w.length) return false; if (w.includes("leo") || w.includes("leon")) return true; return w.length <= 6 && w.some((x) => TV_ALL.has(x)); }
+  function tvAllowed(s, action) {   // la commande correspond-elle vraiment à ce qu'on vient de dire ?
+    if (!s || !s.tvOn || action === "mettre") return true;
+    const h = s.lastTx; if (!h || Date.now() - h.at > 20000) return false;
+    const w = rtWords(h.tx), k = TV_CMD[action] || []; return w.some((x) => k.includes(x));
+  }
   function dvGood(tx, keys) {
     const n = " " + dvNorm(tx) + " ";
     return (keys || []).some((k) => k && (k.length <= 2 ? new RegExp("(^| )" + k + "( |$)").test(n) || n.includes(" lettre " + k + " ") : n.includes(" " + k) || n.includes(k + " ")));
@@ -5830,7 +5839,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (!memToken()) return { erreur: "iPad pas relié", consigne: "Dis que papa ou maman doit d'abord relier la télé dans l'Espace parent." };
       const p = currentProfile(), enfant = !(p && (Number(p.age) || 9) >= 16);
       const s = LRT.S; if (s) { s.log.tv = (s.log.tv || 0) + 1; rtLine(s, "info", "Télé : " + (a.action || "?") + (a.recherche ? " « " + a.recherche + " »" : "") + (a.tele ? " sur " + a.tele : "")); }
+      if (!tvAllowed(s, String(a.action || ""))) { if (s) { s.log.tvBlk = (s.log.tvBlk || 0) + 1; rtLine(s, "info", "Télé : commande « " + (a.action || "?") + " » BLOQUÉE (personne ne l'a demandée)"); } return { ignore: true, consigne: "Personne ne t'a demandé ça (c'était sûrement la musique). Ne touche pas à la télé et ne dis RIEN." }; }
       const d = await tvCall({ action: "command", what: String(a.action || ""), recherche: String(a.recherche || "").slice(0, 120), tele: String(a.tele || "").slice(0, 40), enfant });
+      if (s) { if (["mettre", "reprendre", "suivante", "precedente"].includes(a.action)) s.tvOn = true; else if (["pause", "stop", "eteindre"].includes(a.action)) s.tvOn = false; }   // v100
       return Object.assign(d, { consigne: a.action === "mettre" ? "Dis en quelques mots ce que tu as mis et sur quelle télé (le titre en bref)." : "Confirme en deux ou trois mots." });
     }
     if (name === "grimace") {   // v94 : instantané, sur l'iPad
@@ -5887,6 +5898,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const outs = await Promise.all(calls.map((c) => s.tools[c.call_id]));
     if (LRT.S !== s) return;
     calls.forEach((c, k) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(outs[k]) } }));
+    if (outs.every((o) => o && o.ignore)) { LRT.face = "listening"; return; }   // v100 : commande télé bloquée → Léo ne dit rien
     rtReply();
   }
 
@@ -5925,6 +5937,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const B = s.B;
         if (s.greetPending) { s.afterGreet = true; break; }
         if (B && B.id === ev.item_id && B.duringLeo && !B.confirmed) { clearTimeout(B.timer); B.waiting = true; B.fallback = setTimeout(() => rtIgnore(B), 1500); }
+        else if (s.tvOn) {   // v100 : télé en marche → on lit d'abord la phrase ; pas de texte = musique → silence
+          s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.tvItem = ev.item_id;
+          s.replyTimer = setTimeout(() => { if (LRT.S === s && s.tvItem === ev.item_id) { s.replyTimer = null; s.tvItem = null; rtSend({ type: "conversation.item.delete", item_id: ev.item_id }); LRT.face = "idle"; } }, 4000);
+          LRT.face = "listening";
+        }
         else if (s.riddle && Date.now() - s.riddle.at < 120000) {   // v93 : devinette en cours → la page lit d'abord la phrase (écho, bonne réponse, abandon…)
           s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.dvItem = ev.item_id;
           s.replyTimer = setTimeout(() => { if (LRT.S === s && s.dvItem === ev.item_id) { s.replyTimer = null; s.dvItem = null; rtReply(); } }, 4000);   // secours : pas de texte → comme avant
@@ -5946,6 +5963,12 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           else if (w.length >= 3 && rtOverlap(w, rtWords(s.lastLeo)) >= 0.8) rtIgnore(B);
           else if (w.length <= 2) rtIgnore(B);
           else { rtConfirm(B); rtReply(); }
+        }
+        if (tx) s.lastTx = { tx, at: Date.now() };   // v100
+        if (s.tvItem && s.tvItem === ev.item_id) {   // v100
+          s.tvItem = null; clearTimeout(s.replyTimer); s.replyTimer = null;
+          if (tvAddressed(tx)) rtReply();
+          else { rtSend({ type: "conversation.item.delete", item_id: ev.item_id }); s.log.tvIgn = (s.log.tvIgn || 0) + 1; rtLine(s, "info", "Télé : phrase ignorée (musique ou conversation)"); LRT.face = "idle"; break; }
         }
         if (s.dvItem && s.dvItem === ev.item_id) { s.dvItem = null; clearTimeout(s.replyTimer); s.replyTimer = null; if (!dvHeard(s, ev.item_id, tx)) rtReply(); }   // v93
         if (tx && !s.blips.has(ev.item_id)) { rob("robotHeard").textContent = "« " + tx + " »"; rtLine(s, "PERSONNE", tx); if (s.mem && s.mem.on && !(performance.now() < (s.mem.dropUntil || 0))) s.mem.pend.push(tx); }
@@ -6146,7 +6169,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
-      "Personnage mystère : " + (l.pm || 0) + " · Télé : " + (l.tv || 0) + " commande(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
+      "Personnage mystère : " + (l.pm || 0) + " · Télé : " + (l.tv || 0) + " commande(s), " + (l.tvIgn || 0) + " phrase(s) de musique ignorée(s), " + (l.tvBlk || 0) + " commande(s) bloquée(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
       "Devinettes : " + (l.dvAsked ? l.dvAsked + " posée(s) · " + (l.dvOk || 0) + " trouvée(s) · " + (l.dvGiveUp || 0) + " langue au chat · " + (l.dvEcho || 0) + " répétition(s) ignorée(s)" : "aucune"),
       "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : "") + (SL ? (SL.auto ? " · démarrage AUTO sans toucher ✅" : SL.needTap ? " · toucher nécessaire au démarrage" : "") : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
