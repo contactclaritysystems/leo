@@ -107,7 +107,35 @@
   dialog, dialog * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   dialog select, dialog textarea, dialog input:not([type=checkbox]):not([type=range]) { width: 100%; }
   dialog input[type=range] { width: 100%; }
-  #settingsDialog { padding: 0; overflow: hidden; width: min(94vw, 460px); }
+  #settingsDialog { padding: 0; overflow: hidden; width: min(96vw, 760px); }
+  /* v135 : Espace parent plus simple et plus joli */
+  #settingsDialog .tabs { display: flex; overflow-x: auto; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #settingsDialog .tabs::-webkit-scrollbar { display: none; }
+  #settingsDialog .tab { flex: 0 0 auto; padding: 9px 14px; font-size: 15px; }
+  .ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .ptile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 18px 16px; border-radius: 18px; background: linear-gradient(160deg, #1e293b, #0f172a); border: 1px solid #334155; color: #e2e8f0; }
+  .ptile b { font-size: 19px; } .ptile span { font-size: 14px; color: #94a3b8; }
+  .ptile:active { transform: scale(.98); }
+  .cal .calhead { display: flex; align-items: center; justify-content: space-between; }
+  .cal .calhead b { font-size: 19px; text-transform: capitalize; }
+  .calnav { width: 44px; height: 44px; border-radius: 50%; font-size: 26px; background: #1e293b; color: #e2e8f0; }
+  .calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .calgrid .dow { text-align: center; font-size: 12px; color: #64748b; padding: 4px 0; }
+  #settingsDialog .tabs:focus, #settingsDialog .tabs:focus-visible { outline: none; }
+  #settingsDialog .tabs { border: 0 !important; box-shadow: none !important; }
+  .calgrid .day { height: 58px; border-radius: 12px; background: #0b1324; border: 1px solid #1e293b; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 6px; gap: 4px; color: #cbd5e1; font-size: 16px; }
+  .calgrid .day.out { opacity: .35; }
+  .calgrid .day.today { border-color: #60a5fa; color: #fff; font-weight: 700; }
+  .calgrid .day.sel { background: #1d4ed8; color: #fff; }
+  .calgrid .dots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; max-width: 90%; }
+  .calgrid .dots i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+  .callegend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; color: #94a3b8; }
+  .callegend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; vertical-align: middle; }
+  .calev { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: #0b1324; margin-top: 6px; }
+  .calev .h { font-weight: 700; min-width: 56px; color: #e2e8f0; } .calev .t { flex: 1; } .calev .p { font-size: 13px; color: #94a3b8; }
+  .calev i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  details.adv { border: 1px dashed #334155; border-radius: 12px; padding: 10px 12px; }
+  details.adv > summary { cursor: pointer; color: #94a3b8; font-size: 15px; }
   #settingsDialog form { gap: 0; max-height: 90vh; max-height: 90dvh; }
   .sheet-head { padding: 14px 14px 10px; border-bottom: 1px solid #334155; flex-shrink: 0; }
   .sheet-body { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
@@ -488,7 +516,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v134</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v135</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -675,16 +703,41 @@
 <dialog id="settingsDialog">
   <form id="settingsForm">
     <div class="sheet-head">
-      <h2>⚙️ Espace parent <span class="note" style="font-weight:400">· Léo v92 (nouvelle voix + visages + mémoire + « Salut Léo » + prêt dès l’ouverture + devinettes + grimaces + télé + personnage mystère + One Piece)</span></h2>
+      <h2>⚙️ Espace parent</h2>
       <div class="tabs">
-        <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
-        <button type="button" class="tab" data-tab="enfant">👤 Enfant</button>
-        <button type="button" class="tab" data-tab="regles">🛡️ Règles</button>
-        <button type="button" class="tab" data-tab="voix">🔊 Voix</button>
+        <button type="button" class="tab" data-tab="accueil">🏠 Accueil</button>
+        <button type="button" class="tab" data-tab="agenda">📅 Agenda</button>
+        <button type="button" class="tab" data-tab="enfant">👤 Profils</button>
         <button type="button" class="tab" data-tab="souvenirs">🧠 Souvenirs</button>
+        <button type="button" class="tab" data-tab="tele">📺 Télé</button>
+        <button type="button" class="tab" data-tab="bilan">📊 Bilan</button>
+        <button type="button" class="tab" data-tab="regles">🛡️ Règles</button>
+        <button type="button" class="tab" data-tab="voix">⚙️ Réglages</button>
       </div>
     </div>
     <div class="sheet-body" id="sheetBody">
+      <section data-pane="accueil">
+        <div class="ptiles">
+          <button type="button" class="ptile" data-go="agenda"><b>📅 Agenda</b><span>Les rendez-vous de la famille</span></button>
+          <button type="button" class="ptile" data-go="enfant"><b>👤 Profils</b><span>Qui parle à Léo, les visages</span></button>
+          <button type="button" class="ptile" data-go="souvenirs"><b>🧠 Souvenirs</b><span>Ce que Léo sait de chacun</span></button>
+          <button type="button" class="ptile" data-go="tele"><b>📺 Télé</b><span>YouTube sur les télés</span></button>
+          <button type="button" class="ptile" data-go="bilan"><b>📊 Bilan</b><span>Les progrès des enfants</span></button>
+          <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
+          <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
+        </div>
+        <p class="note" style="text-align:center">Léo v135</p>
+      </section>
+      <section data-pane="agenda">
+        <div class="card cal">
+          <div class="calhead"><button type="button" id="calPrev" class="calnav" aria-label="Mois précédent">‹</button><b id="calTitle">…</b><button type="button" id="calNext" class="calnav" aria-label="Mois suivant">›</button></div>
+          <div class="calgrid" id="calGrid"></div>
+          <div class="callegend" id="calLegend"></div>
+        </div>
+        <div class="card"><h3 id="calDayTitle">Touche un jour</h3><div id="calDay"></div></div>
+        <p class="note">Pour ajouter : dis à Léo « note karaté tous les mercredis à 17 h pour Nyno ».</p>
+      </section>
+      <section data-pane="tele"></section>
 
       <section data-pane="bilan">
         <div id="bilanBox" class="bilan"></div>
@@ -4417,7 +4470,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       t.hidden = !profile;
     });
     $("settingsDialog").querySelector(".tabs").style.gridTemplateColumns = profile ? "" : "repeat(2, 1fr)";
-    showTab(profile ? "bilan" : "regles");
+    showTab("accueil");   // v135
     if (profile) {
       $("settingsDialog").querySelector('.tab[data-tab="enfant"]').textContent = "👤 Enfant";
       renderBilan(profile);
@@ -6998,6 +7051,68 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function tvNear() { try { return localStorage.getItem("leo_tv_near_v127") === "1"; } catch { return false; } }   // v127 : décoché par défaut
   document.addEventListener("change", (e) => { if (e.target && e.target.id === "tvNear") { try { localStorage.setItem("leo_tv_near_v127", e.target.checked ? "1" : "0"); } catch {} } });
   setTimeout(() => { const c = document.getElementById("tvNear"); if (c) c.checked = tvNear(); }, 0);
+  // ---------- v135 : Espace parent réorganisé + calendrier ----------
+  (function pReorg() {
+    const sd = document.getElementById("settingsDialog"); if (!sd) return;
+    sd.querySelectorAll(".ptile").forEach((b) => b.addEventListener("click", () => { showTab(b.dataset.go); if (b.dataset.go === "agenda") calRender(); }));
+    sd.querySelectorAll('.tab[data-tab="agenda"]').forEach((t) => t.addEventListener("click", calRender));
+    const card = (re) => [...sd.querySelectorAll("[data-pane='voix'] .card")].find((c) => { const h = c.querySelector("h3"); return h && re.test(h.textContent); });
+    const tele = sd.querySelector("[data-pane='tele']"), enfant = sd.querySelector("[data-pane='enfant']"), voix = sd.querySelector("[data-pane='voix']");
+    const tv = card(/Télés/); if (tv && tele) tele.append(tv);
+    const ag = card(/Agenda/); if (ag) ag.remove();   // remplacé par le calendrier
+    const vis = card(/visages/); if (vis && enfant) enfant.append(vis);
+    // réglages rares rangés dans « Réglages avancés »
+    const adv = document.createElement("details"); adv.className = "adv"; adv.innerHTML = "<summary>🔧 Réglages avancés (diagnostic, rapports techniques…)</summary>";
+    [card(/Diagnostic/), card(/Rapports de conversation/)].forEach((c) => { if (c) adv.append(c); });
+    if (voix && adv.children.length > 1) voix.append(adv);
+  })();
+  const CAL_COL = ["#60a5fa", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#fb923c"];
+  const calColor = (pour) => { if (!pour || pour === "toute la famille") return "#facc15"; const i = profiles.findIndex((p) => String(p.name).toLowerCase() === String(pour).toLowerCase()); return i >= 0 ? CAL_COL[i % CAL_COL.length] : "#94a3b8"; };
+  const CAL = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, ev: [] };
+  const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  async function calRender() {
+    const grid = document.getElementById("calGrid"); if (!grid) return;
+    const first = new Date(CAL.y, CAL.m, 1), start = new Date(CAL.y, CAL.m, 1 - ((first.getDay() + 6) % 7));
+    document.getElementById("calTitle").textContent = first.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+    grid.replaceChildren(...["L", "M", "M", "J", "V", "S", "D"].map((t) => el("div", "dow", t)));
+    CAL.ev = [];
+    if (memToken()) { try { CAL.ev = (await agCall({ action: "lister", date: ymd(start), jours: 42 })).evenements || []; } catch {} }
+    const today = ymd(new Date());
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), k = ymd(d);
+      const b = el("button", "day" + (d.getMonth() !== CAL.m ? " out" : "") + (k === today ? " today" : "") + (k === CAL.sel ? " sel" : ""));
+      b.type = "button"; b.append(el("span", null, String(d.getDate())));
+      const evs = CAL.ev.filter((e) => e.jour === k);
+      if (evs.length) { const dots = el("div", "dots"); evs.slice(0, 6).forEach((e) => { const i2 = document.createElement("i"); i2.style.background = calColor(e.pour); dots.append(i2); }); b.append(dots); }
+      b.onclick = () => { CAL.sel = k; calRender(); };
+      grid.append(b);
+    }
+    const lg = document.getElementById("calLegend"); lg.replaceChildren();
+    [...profiles.map((p) => p.name), "toute la famille"].forEach((n) => { const s2 = el("span"); const i3 = document.createElement("i"); i3.style.background = calColor(n); s2.append(i3, document.createTextNode(n === "toute la famille" ? "Famille" : n)); lg.append(s2); });
+    calDay();
+  }
+  function calDay() {
+    const box = document.getElementById("calDay"), tt = document.getElementById("calDayTitle"); if (!box) return;
+    box.replaceChildren();
+    if (!memToken()) { tt.textContent = "Agenda"; box.append(el("p", "note", "➡️ Active d’abord la mémoire (onglet 🧠 Souvenirs).")); return; }
+    if (!CAL.sel) { tt.textContent = "Touche un jour pour voir ses rendez-vous"; return; }
+    const d = new Date(CAL.sel + "T12:00:00");
+    tt.textContent = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    const evs = CAL.ev.filter((e) => e.jour === CAL.sel);
+    if (!evs.length) { box.append(el("p", "note", "Rien de prévu ce jour-là.")); return; }
+    for (const e of evs) {
+      const r = el("div", "calev"); const dot = document.createElement("i"); dot.style.background = calColor(e.pour);
+      const t = el("div", "t"); t.append(el("div", null, e.titre), el("div", "p", (e.pour === "toute la famille" ? "Toute la famille" : e.pour) + (e.recurrence !== "aucune" ? " · 🔁 " + ({ quotidien: "tous les jours", hebdo: "toutes les semaines", mensuel: "tous les mois", annuel: "tous les ans" }[e.recurrence] || e.recurrence) : "")));
+      const del = el("button", "small-btn grey", "🗑️"); del.type = "button";
+      del.onclick = async () => { if (!confirm("Supprimer « " + e.titre + " »" + (e.recurrence !== "aucune" ? " (toutes les répétitions)" : "") + " ?")) return; await agCall({ action: "supprimer", id: e.id }).catch(() => {}); calRender(); };
+      r.append(dot, el("div", "h", e.heure || "Journée"), t, del); box.append(r);
+    }
+  }
+  setTimeout(() => {
+    const p = document.getElementById("calPrev"), n = document.getElementById("calNext");
+    if (p) p.onclick = () => { CAL.m--; if (CAL.m < 0) { CAL.m = 11; CAL.y--; } CAL.sel = null; calRender(); };
+    if (n) n.onclick = () => { CAL.m++; if (CAL.m > 11) { CAL.m = 0; CAL.y++; } CAL.sel = null; calRender(); };
+  }, 0);
   // ---------- v128 : AGENDA FAMILIAL ----------
   const AG_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-agenda";
   async function agCall(body) {
