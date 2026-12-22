@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v127</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v128</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -844,6 +844,11 @@
           <div id="tvSt" style="margin-top:8px"></div>
           <span id="tvMsg" class="note"></span>
           <label class="row" style="margin-top:10px"><input type="checkbox" id="tvNear"> 📍 Léo est dans la même pièce que la télé : pendant la musique, il ignore les paroles des chansons (sinon, laisse décoché)</label>
+        </div>
+        <div class="card">
+          <h3>📅 Agenda de la famille (v128)</h3>
+          <p class="note">Dis à Léo : « Léo, note karaté tous les mercredis à 17 h pour Nyno », « anniversaire de mamie le 3 mars », « qu’est-ce qu’on a demain ? ». Il le rappelle au bon moment quand il est ouvert, et fait un petit briefing le matin.</p>
+          <div id="agList"></div>
         </div>
         <div class="card">
           <h3>👀 Léo reconnaît les visages</h3>
@@ -5853,6 +5858,14 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (a.quand === "maintenant" || !a.quand) j.maintenant = { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: rtWMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) };
       return j;
     }
+    if (name === "agenda") {   // v128 : agenda familial (fonction leo-agenda)
+      if (!memToken()) return { erreur: "iPad pas relié", consigne: "Dis que papa ou maman doit d'abord activer la mémoire dans l'Espace parent." };
+      const s = LRT.S, act = ["ajouter", "lister", "supprimer"].includes(a.action) ? a.action : "lister";
+      const body = { action: act, titre: String(a.titre || "").slice(0, 120), date: String(a.date || ""), heure: String(a.heure || ""), pour: String(a.pour || "").slice(0, 40), recurrence: a.recurrence || "aucune", rappel_minutes: Number(a.rappel_minutes ?? 15), jours: Number(a.jours) || 7 };
+      if (s) { s.log.ag = (s.log.ag || 0) + 1; rtLine(s, "info", "Agenda : " + act + (body.titre ? " « " + body.titre + " »" : "") + (body.date ? " " + body.date : "") + (body.heure ? " " + body.heure : "")); }
+      try { const d = await agCall(body); return Object.assign(d, { consigne: act === "ajouter" ? "Confirme en UNE phrase : le titre, le jour, l'heure et pour qui." : act === "supprimer" ? "Confirme en une phrase ce que tu as enlevé." : (d.evenements && d.evenements.length ? "Résume en une ou deux phrases naturelles, dans l'ordre (le jour, l'heure, quoi, pour qui)." : "Dis qu'il n'y a rien de prévu sur cette période.") }); }
+      catch (e) { return { erreur: e.message, consigne: "Ça n'a pas marché : explique simplement le problème en une phrase : " + e.message }; }
+    }
     if (name === "internet") {   // v109 : recherche Internet / météo (fonction leo-web)
       if (!memToken()) return { erreur: "iPad pas relié", consigne: "Dis que papa ou maman doit d'abord activer la mémoire dans l'Espace parent." };
       const p = currentProfile(), enfant = !(p && (Number(p.age) || 9) >= 16), s = LRT.S;
@@ -6089,6 +6102,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const r = ev.response || {};
         const calls = (r.output || []).filter((o) => o && o.type === "function_call" && r.status === "completed");
         s.respActive = false;
+        if (s.agQueue && !calls.length) { s.agQueue = false; setTimeout(() => { if (LRT.S === s && !s.respActive) rtReply(); }, 600); }   // v128 : rappel d'agenda arrivé pendant qu'il parlait
         if (s.greetPending && r.id === s.greetId) {
           s.greetPending = false;
           if (r.status === "cancelled" && !s.greetRetried) { s.greetRetried = true; s.greetPending = true; s.greetId = null; rtSend({ type: "response.create", response: { instructions: s.greeting } }); }
@@ -6161,6 +6175,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const d = await rtCall({ action: "start", sdp: offer.sdp, voice: rtVoice(), eagerness: "auto", maxSec: 900, profileKind: age >= 16 ? "adult" : "child", profileName: p.name, profileAge: age, memToken: memToken(), personId: p.id });
       if (LRT.S !== s) { rtCall({ action: "stop", sid: d.sid, reason: "annulé" }, true).catch(() => {}); return; }
       s.sid = d.sid; s.greeting = d.greeting + " Formule SIMPLE et naturelle, 6 mots maximum, par exemple « Salut Anthony ! » ou « Coucou Nyno, ça va ? ». Jamais « mon vieux pote », « je suis là pour parler », « je suis prêt », « me voilà », ni au revoir, bonne journée, bonne soirée, bonne nuit ou à bientôt : la conversation COMMENCE.";   // v111 : prénom gardé, phrases bizarres interdites
+      if (LRT.rappelNote) { s.greeting = "Ne dis PAS bonjour : commence directement par ce rappel. " + LRT.rappelNote; LRT.rappelNote = null; }   // v128
+      else if (!s.firstText) s.greeting += await agBriefing(p);   // v128 : briefing du matin
       s.log.mem = d.memory || null; s.mem.on = !!(d.memory && d.memory.on);   // v89
       if (s.firstText) rtLine(s, "PERSONNE", s.firstText + " (phrase de réveil)");
       if (s.firstText && s.mem.on) s.mem.pend.push(s.firstText);
@@ -6292,7 +6308,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
-      "Personnage mystère : " + (l.pm || 0) + " · Internet : " + (l.web || 0) + " recherche(s) · Petit bac : " + (l.bac || 0) + " manche(s) · Télé : " + (l.tv || 0) + " commande(s), " + (l.tvIgn || 0) + " phrase(s) de musique ignorée(s), " + (l.tvBlk || 0) + " commande(s) bloquée(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
+      "Personnage mystère : " + (l.pm || 0) + " · Agenda : " + (l.ag || 0) + " · Internet : " + (l.web || 0) + " recherche(s) · Petit bac : " + (l.bac || 0) + " manche(s) · Télé : " + (l.tv || 0) + " commande(s), " + (l.tvIgn || 0) + " phrase(s) de musique ignorée(s), " + (l.tvBlk || 0) + " commande(s) bloquée(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
       "Devinettes : " + (l.dvAsked ? l.dvAsked + " posée(s) · " + (l.dvOk || 0) + " trouvée(s) · " + (l.dvGiveUp || 0) + " langue au chat · " + (l.dvEcho || 0) + " répétition(s) ignorée(s)" : "aucune"),
       "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : "") + (SL ? (SL.auto ? " · démarrage AUTO sans toucher ✅" : SL.needTap ? " · toucher nécessaire au démarrage" : "") : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
@@ -6931,6 +6947,54 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   function tvNear() { try { return localStorage.getItem("leo_tv_near_v127") === "1"; } catch { return false; } }   // v127 : décoché par défaut
   document.addEventListener("change", (e) => { if (e.target && e.target.id === "tvNear") { try { localStorage.setItem("leo_tv_near_v127", e.target.checked ? "1" : "0"); } catch {} } });
   setTimeout(() => { const c = document.getElementById("tvNear"); if (c) c.checked = tvNear(); }, 0);
+  // ---------- v128 : AGENDA FAMILIAL ----------
+  const AG_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-agenda";
+  async function agCall(body) {
+    const r = await fetch(AG_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(Object.assign({ token: memToken() }, body)) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw Error(d.error || "erreur " + r.status);
+    return d;
+  }
+  // Rappels : toutes les minutes, tant que Léo est ouvert. Il les DIT au bon moment (conversation en cours, ou il se réveille pour ça).
+  async function agTick() {
+    if (!memToken() || document.hidden || !R.on) return;
+    let d; try { d = await agCall({ action: "rappels" }); } catch { return; }
+    for (const x of d.rappels || []) {
+      const txt = "RAPPEL DE L'AGENDA à dire MAINTENANT, en une ou deux phrases joyeuses, en t'adressant à " + (x.pour === "toute la famille" ? "toute la famille" : x.pour) + " : « " + x.titre + " » — " + x.quand + (x.dans_minutes != null ? " (dans " + x.dans_minutes + " minutes)" : " (aujourd'hui)") + ".";
+      const s = LRT.S;
+      if (LRT.active && s && s.dcOpen) {
+        rtLine(s, "info", "Agenda : rappel « " + x.titre + " »");
+        rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE (agenda) : " + txt }] } });
+        if (!s.respActive && !s.leoSpeaking) rtReply(); else s.agQueue = true;
+      } else { LRT.rappelNote = (LRT.rappelNote ? LRT.rappelNote + " " : "") + txt; if (!LRT.waking) rtWake(); }
+    }
+  }
+  setInterval(agTick, 60e3); setTimeout(agTick, 20e3);
+  async function agBriefing(p) {   // briefing du matin : 1re conversation de la journée, entre 6 h et 11 h
+    try {
+      const h = new Date().getHours(), day = new Date().toDateString(), k = "leo_brief_v128_" + (p && p.id);
+      if (h < 6 || h >= 11 || !memToken() || localStorage.getItem(k) === day) return "";
+      localStorage.setItem(k, day);
+      const d = await Promise.race([agCall({ action: "lister", jours: 1 }), new Promise((_, ko) => setTimeout(() => ko(Error("lent")), 2000))]);
+      const ev = (d.evenements || []).filter((e) => e.pour === "toute la famille" || !p || e.pour.toLowerCase() === String(p.name).toLowerCase());
+      return " Ensuite, BRIEFING DU MATIN en une ou deux phrases : " + (ev.length ? "aujourd'hui il y a " + ev.map((e) => e.titre + " (" + e.quand.replace(/^\S+ \S+ \S+ ?/, "") + (e.pour !== "toute la famille" ? ", pour " + e.pour : "") + ")").join(", ") : "rien de spécial de prévu aujourd'hui") + ". Propose la météo si on veut.";
+    } catch { return ""; }
+  }
+  async function agList() {
+    const box = document.getElementById("agList"); if (!box) return;
+    box.replaceChildren();
+    if (!memToken()) { box.append(el("p", "note", "➡️ Active d’abord la mémoire (onglet 🧠 Souvenirs).")); return; }
+    let d; try { d = await agCall({ action: "lister", jours: 31 }); } catch (e) { box.append(el("p", "note", "😕 " + e.message)); return; }
+    if (!(d.evenements || []).length) { box.append(el("p", "note", "Rien de prévu dans les 30 prochains jours. Dis à Léo : « note karaté mercredi à 17 h pour Nyno »." )); return; }
+    const seen = new Set();
+    for (const e of d.evenements) {
+      const row = el("div", "card"); row.style.cssText = "padding:8px 10px;margin:6px 0;display:flex;align-items:center;gap:8px";
+      row.append(el("div", null, "📅 " + e.quand + " — " + e.titre + " · " + e.pour + (e.recurrence !== "aucune" ? " · 🔁 " + e.recurrence : "")));
+      if (!seen.has(e.id)) { seen.add(e.id); const b = el("button", "small-btn grey", "🗑️"); b.type = "button"; b.style.marginLeft = "auto"; b.onclick = async () => { if (!confirm("Supprimer « " + e.titre + " »" + (e.recurrence !== "aucune" ? " (toutes les répétitions)" : "") + " ?")) return; await agCall({ action: "supprimer", id: e.id }).catch(() => {}); agList(); }; row.append(b); }
+      box.append(row);
+    }
+  }
+  setTimeout(() => { const sd = document.getElementById("settingsDialog"); if (sd) new MutationObserver(() => { if (sd.open) agList(); }).observe(sd, { attributes: true, attributeFilter: ["open"] }); }, 0);
   const WEB_FN = "https://kobqdisfhqiqesglvqky.supabase.co/functions/v1/leo-web";   // v109
   async function tvCall(body) {
     const r = await fetch(TV_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SUPABASE_ANON_KEY, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(Object.assign({ token: memToken() }, body)) });
