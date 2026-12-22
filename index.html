@@ -306,6 +306,12 @@
   #gameList .glx { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 18px; width: 46px; height: 46px; border-radius: 50%; background: #334155; color: #fff; font-size: 20px; border: 0; }
   #robot .rctl #robotGames { width: 46px; height: 46px; font-size: 22px; margin: 0 10px 0 0; border-radius: 50%; border: 0; background: #7c3aed; box-shadow: 0 0 0 4px #7c3aed33; color: #fff; padding: 0; }
   #robot .rctl { display: flex !important; flex-direction: row !important; align-items: center; }
+  #gameBox .pdess .pp { transition: stroke .6s; }
+  #gameBox .pdess .pp.ghost { stroke: #64748b !important; opacity: .18; stroke-dasharray: 4 6; }
+  #gameBox .pdess .pp.new { animation: pnew 1.2s ease-out; }
+  @keyframes pnew { 0% { opacity: 0; stroke: #facc15; stroke-width: 9; } 40% { opacity: 1; stroke: #facc15; stroke-width: 9; } 100% { stroke-width: 5; } }
+  #gameBox .pmot { font-size: 46px; }
+  #gameBox .pdites { font-size: 24px; }
   #gameBox .pendu { display: flex; align-items: center; gap: 18px; text-align: left; }
   #gameBox .pdroite { display: flex; flex-direction: column; gap: 8px; }
   #gameBox .pmot span { display: inline-block; min-width: 30px; text-align: center; margin: 0 3px; }
@@ -576,7 +582,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v144</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v145</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -789,7 +795,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v144</p>
+        <p class="note" style="text-align:center">Léo v145</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -6048,7 +6054,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (s) { s.log.jeux = (s.log.jeux || 0) + 1; rtLine(s, "info", "Jeu " + name + " : " + (a.action || "") + (a.valeur ? " « " + a.valeur + " »" : "")); }
       if (name === "animal") {
         const used = LRT.aniUsed || (LRT.aniUsed = new Set());
-        let L = ANIMAUX.filter((x) => !used.has(x[0])); if (!L.length) { used.clear(); L = ANIMAUX; }
+        const base = age >= 8 ? (Math.random() < 0.7 ? ANIMAUX_DUR : ANIMAUX) : ANIMAUX;   /* v145 : adapté à l'âge */
+        let L = base.filter((x) => !used.has(x[0])); if (!L.length) { base.forEach((x) => used.delete(x[0])); L = base; }
         const x = L[Math.floor(Math.random() * L.length)]; used.add(x[0]);
         gameShow("❓", "Écoute bien le cri… c'est quel animal ?", { titre: "🐾 Devine l'animal", cls: "gq" });
         LRT.secret = { nom: x[0], emoji: ANI_EMO[x[0]] || "🐾", titre: "🐾 Devine l'animal" };
@@ -6061,9 +6068,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           const used = LRT.penduUsed || (LRT.penduUsed = new Set());
           let L = liste.filter((w) => !used.has(w)); if (!L.length) { used.clear(); L = liste; }
           const mot = L[Math.floor(Math.random() * L.length)]; used.add(mot);
-          LRT.pendu = { mot, ok: new Set(), ko: [], vies: age <= 7 ? 10 : 8, max: age <= 7 ? 10 : 8 };
+          LRT.pendu = { mot, ok: new Set([mot[0], mot[mot.length - 1]]), donnees: new Set([mot[0], mot[mot.length - 1]]), dites: [], ko: [], vies: age <= 7 ? 10 : 8, max: age <= 7 ? 10 : 8, drawn: 0, age };   /* v145 : 1re et dernière lettre affichées dès le départ */
           const r = penduEtat();
-          return Object.assign(r, { consigne: "Annonce le pendu : un mot de " + mot.length + " lettres (il est affiché à l'écran), " + LRT.pendu.vies + " vies. Demande une première lettre." });
+          return Object.assign(r, { lettres_donnees: mot[0] + " et " + mot[mot.length - 1], consigne: "Annonce le pendu : un mot de " + mot.length + " lettres, affiché à l'écran avec la première lettre (" + mot[0] + ") et la dernière (" + mot[mot.length - 1] + ") déjà données, " + LRT.pendu.vies + " vies. Demande une lettre." });
         }
         if (a.action === "mot") {
           const prop = nn(a.valeur).toUpperCase().replace(/[^A-Z]/g, "");
@@ -6072,7 +6079,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         } else {
           const l = nn(a.valeur).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 1);
           if (!l) return { erreur: "pas de lettre", consigne: "Demande une lettre." };
+          if (P.donnees && P.donnees.has(l) && !P.dites.includes(l)) { const r = penduEtat(); return Object.assign(r, { deja_affichee: l, consigne: "Dis gentiment que le " + l + " est déjà affiché (c'est la première ou la dernière lettre), et demande une autre lettre." }); }
           if (P.ok.has(l) || P.ko.includes(l)) { const r = penduEtat(); return Object.assign(r, { deja_proposee: l, consigne: "Dis gentiment que la lettre " + l + " a déjà été proposée, et demande-en une autre." }); }
+          P.dites.push(l);
           if (P.mot.includes(l)) P.ok.add(l); else { P.ko.push(l); P.vies--; }
         }
         const r = penduEtat();
@@ -6224,6 +6233,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     ["DINOSAURE", "PIRATE", "FORTNITE", "CHATEAU", "DRAGON", "GIRAFE", "CHOCOLAT", "VOLCAN", "FUSEE", "PINGOUIN", "ORDINATEUR", "SORCIER", "MANETTE", "KARATE", "AVENTURE", "TRESOR", "CROCODILE", "BALEINE", "PAPILLON", "ASTRONAUTE", "SQUELETTE", "VAMPIRE", "CHEVALIER", "TELESCOPE"],
     ["LABYRINTHE", "BOULANGERIE", "PHOTOGRAPHIE", "ORNITHORYNQUE", "KAYAK", "ZIGZAG", "ACCORDEON", "HELICOPTERE", "DICTIONNAIRE", "PERROQUET", "XYLOPHONE", "JACUZZI", "CHRYSANTHEME", "RHINOCEROS", "PYRAMIDE", "QUINCAILLERIE", "SAXOPHONE", "THERMOMETRE"]
   ];
+  /* v145 : animaux plus difficiles pour les grands (8 ans et plus) */
+  const ANIMAUX_DUR = [["dauphin", "Kiii kiii kiii ! Tic tic tic !", "il vit dans la mer mais ce n'est pas un poisson, il saute hors de l'eau"], ["phoque", "Ôrf ôrf ôrf !", "il vit sur la banquise et tape dans ses nageoires"], ["paon", "Léon ! Léon !", "il fait la roue avec ses magnifiques plumes"], ["cigale", "Cri cri cri cri cri !", "un insecte qui chante l'été en Provence"], ["pigeon", "Rou rou rou rou !", "on en voit plein sur les places des villes"], ["mouette", "Kiaw ! Kiaw ! Kiaw !", "un oiseau blanc du bord de mer, au port de Marseille"], ["perroquet", "Coco ! Bonjour coco !", "un oiseau coloré qui répète ce qu'on dit"], ["cerf", "Brrrôôôââââ !", "il a de grands bois sur la tête et vit dans la forêt"], ["gorille", "Hou hou hou ! (et il se tape la poitrine)", "le plus grand des singes"], ["tigre", "Grrraaaou !", "un grand félin orange avec des rayures noires"]];
   const ANIMAUX = [["vache", "Meuuuuh !", "on boit son lait"], ["chat", "Miaou !", "il ronronne"], ["chien", "Ouaf ouaf !", "le meilleur ami de l'homme"], ["coq", "Cocoricooo !", "il réveille la ferme le matin"], ["mouton", "Bêêêêê !", "on fait de la laine avec ses poils"], ["cochon", "Groin groin !", "il est rose et adore la boue"], ["canard", "Coin coin !", "il nage sur la mare"], ["âne", "Hi-han ! Hi-han !", "il a de grandes oreilles"], ["cheval", "Hiiiiiii !", "on monte sur son dos au galop"], ["lion", "Groaaaar !", "le roi de la savane, comme Simba"], ["loup", "Aouuuuuh !", "il hurle à la lune"], ["grenouille", "Croâ croâ !", "elle saute dans la mare, elle est verte"], ["serpent", "Sssssssss !", "il n'a pas de pattes"], ["hibou", "Hou hou !", "il vole la nuit"], ["poule", "Cot cot codèèèc !", "elle pond des œufs"], ["éléphant", "Pouuuuuuh !", "il a une trompe"], ["singe", "Hou hou ha ha !", "il grimpe aux arbres et mange des bananes"], ["abeille", "Bzzzzzz !", "elle fait du miel"], ["souris", "Couic couic !", "elle adore le fromage"], ["chèvre", "Mêêêêê !", "on fait du fromage avec son lait, elle a des cornes"], ["dindon", "Glou glou glou !", "un gros oiseau de la ferme"], ["corbeau", "Croa croa !", "un oiseau tout noir"]];
   function calcGen(age) {
     const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -6243,7 +6254,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     return r;
   }
   /* v142 : vrai pendu à l'écran : dessin, mot en _ _ _, lettres déjà dites */
-  const PENDU_SVG = '<svg viewBox="0 0 120 140" width="130" height="150" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" fill="none">' +
+  const PENDU_SVG = '<svg viewBox="0 0 120 140" width="175" height="204" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" fill="none">' +
     '<line class="pp" x1="10" y1="132" x2="80" y2="132"/><line class="pp" x1="28" y1="132" x2="28" y2="10"/><line class="pp" x1="26" y1="10" x2="88" y2="10"/>' +
     '<line class="pp" x1="28" y1="34" x2="52" y2="10"/><line class="pp" x1="88" y1="10" x2="88" y2="30" stroke="#facc15"/>' +
     '<circle class="pp" cx="88" cy="42" r="12" stroke="#fca5a5"/><line class="pp" x1="88" y1="54" x2="88" y2="92" stroke="#fca5a5"/>' +
@@ -6253,12 +6264,14 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const P = LRT.pendu, g = document.getElementById("gameBox"); if (!P || !g) return;
     const max = P.max || 8, err = max - Math.max(0, P.vies), parts = st === "perdu" ? 11 : Math.round((err / max) * 11);
     const box = el("div", "pendu"), dess = el("div", "pdess"); dess.innerHTML = PENDU_SVG;
-    dess.querySelectorAll(".pp").forEach((p, i) => { p.style.display = i < parts ? "" : "none"; });
+    const avant = Math.min(P.drawn || 0, parts);
+    dess.querySelectorAll(".pp").forEach((p, i) => { p.classList.toggle("ghost", i >= parts); if (i >= avant && i < parts) p.classList.add("new"); });   /* v145 : les morceaux à venir en pointillé très pâle, le nouveau morceau apparaît en jaune */
+    P.drawn = parts;
     const droite = el("div", "pdroite");
     const mot = el("div", "gbig pmot"); [...P.mot].forEach((c) => { const on = P.ok.has(c) || st !== "en_cours"; const sp = el("span", on ? (P.ok.has(c) ? "ok" : "rate") : "", on ? c : "_"); mot.append(sp); });
     const dites = el("div", "pdites"); dites.append(el("span", "plab", "Lettres dites : "));
-    const toutes = [...P.ok].map((c) => [c, 1]).concat(P.ko.map((c) => [c, 0])).sort((a, b) => a[0].localeCompare(b[0]));
-    if (!toutes.length) dites.append(el("span", "plab", "aucune")); else toutes.forEach(([c, b]) => dites.append(el("span", b ? "lok" : "lko", c)));
+    const dd = P.dites || [...P.ok], toutes = dd.filter((c) => P.ok.has(c)).map((c) => [c, 1]).concat(P.ko.map((c) => [c, 0])).sort((a, b) => a[0].localeCompare(b[0]));
+    if (!toutes.length) dites.append(el("span", "plab", "aucune pour l'instant")); else toutes.forEach(([c, b]) => dites.append(el("span", b ? "lok" : "lko", c)));
     const vies = el("div", "gsmall", st === "gagne" ? "🎉 Gagné !" : st === "perdu" ? "😢 Perdu… le mot était " + P.mot : "❤️ " + Math.max(0, P.vies) + " vie" + (P.vies > 1 ? "s" : "") + " · " + P.mot.length + " lettres");
     droite.append(mot, dites, vies); box.append(dess, droite);
     const ti = el("div", "gtitle", "🪢 Le pendu");
@@ -6303,7 +6316,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     gameShow(S.emoji, S.nom.charAt(0).toUpperCase() + S.nom.slice(1) + " !", { titre: S.titre, cls: "reveal", fx: "win" });
     gameHideLater(12000);
   }
-  const ANI_EMO = { vache: "🐄", chat: "🐱", chien: "🐶", coq: "🐓", mouton: "🐑", cochon: "🐷", canard: "🦆", "âne": "🫏", cheval: "🐴", lion: "🦁", loup: "🐺", grenouille: "🐸", serpent: "🐍", hibou: "🦉", poule: "🐔", "éléphant": "🐘", singe: "🐒", abeille: "🐝", souris: "🐭", "chèvre": "🐐", dindon: "🦃", corbeau: "🐦‍⬛" };
+  const ANI_EMO = { dauphin: "🐬", phoque: "🦭", paon: "🦚", cigale: "🦗", pigeon: "🕊️", mouette: "🐦", perroquet: "🦜", cerf: "🦌", gorille: "🦍", tigre: "🐯", vache: "🐄", chat: "🐱", chien: "🐶", coq: "🐓", mouton: "🐑", cochon: "🐷", canard: "🦆", "âne": "🫏", cheval: "🐴", lion: "🦁", loup: "🐺", grenouille: "🐸", serpent: "🐍", hibou: "🦉", poule: "🐔", "éléphant": "🐘", singe: "🐒", abeille: "🐝", souris: "🐭", "chèvre": "🐐", dindon: "🦃", corbeau: "🐦‍⬛" };
   /* v144 : la liste de tous les jeux (bouton 🎮, ou « à quoi on peut jouer ? ») */
   const LEO_JEUX = [
     ["🪢", "Le pendu", "Trouve le mot lettre par lettre", "On joue au pendu !"],
@@ -6319,17 +6332,26 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     ["🤐", "Mot interdit", "Fais deviner sans le dire", "On joue au mot interdit !"],
     ["🤪", "Grimaces", "Léo fait des têtes", "Fais-moi une grimace !"]
   ];
+  function gameAgeDesc(n, d, age) {   /* v145 : la liste parle de ce qui est adapté à l'âge */
+    if (n === "Défi calcul") return age <= 7 ? "Petites additions" : age <= 15 ? "Tables de multiplication, chrono" : "Calcul mental rapide";
+    if (n === "Le pendu") return age <= 7 ? "Petits mots faciles" : age <= 13 ? "Des mots à trouver" : "Mots difficiles";
+    if (n === "Petit bac") return age <= 6 ? "Un mot qui commence par un son" : d;
+    if (n === "Quiz") return age <= 7 ? "Pat' Patrouille, animaux…" : age <= 15 ? "One Piece, foot, Fortnite…" : "Culture générale, cinéma…";
+    if (n === "Devine l'animal") return age >= 8 ? "Des cris plus difficiles !" : d;
+    return d;
+  }
   function gameListShow() {
     const L = document.getElementById("gameList"); if (!L) return;
-    const grid = el("div", "glgrid");
-    LEO_JEUX.forEach(([e, n, d, say]) => {
+    const grid = el("div", "glgrid"), p = currentProfile(), age = Number(p && p.age) || 9;
+    LEO_JEUX.filter((g) => !(g[1] === "Mot interdit" && age < 7)).forEach(([e, n, d0, say]) => {
+      const d = gameAgeDesc(n, d0, age);
       const b = el("button", "glcard", ""); b.type = "button";
       b.append(el("span", "gle", e), el("span", "gln", n), el("span", "gld", d));
       b.addEventListener("click", (ev) => { ev.stopPropagation(); gameListHide(); gameLaunch(say); });
       grid.append(b);
     });
     const x = el("button", "glx", "✕"); x.type = "button"; x.addEventListener("click", gameListHide);
-    L.replaceChildren(el("div", "glhead", "🎮 À quoi on joue ?"), grid, x);
+    L.replaceChildren(el("div", "glhead", "🎮 À quoi on joue" + (p && p.name ? ", " + p.name + " (" + age + " ans)" : "") + " ?"), grid, x);
     gameHide(); L.classList.add("show"); clearTimeout(LRT.glT); LRT.glT = setTimeout(gameListHide, 90e3);
   }
   setTimeout(() => { const b = document.getElementById("robotGames"); if (b) b.addEventListener("click", (e) => { e.stopPropagation(); gameListShow(); }); }, 0);
@@ -6338,6 +6360,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     const S = LRT.S;
     if (LRT.active && S && S.dcOpen) {
       if (S.muted) rtUnmute(S);
+      const p = currentProfile(), age = Number(p && p.age) || 9;
+      if (p) rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE : le joueur est " + p.name + ", " + age + " ans. Adapte TOUT le jeu à cet âge (difficulté, mots, questions, thèmes) et passe son prénom (" + p.name + ") dans le paramètre joueur des outils." }] } });
       rtSend({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: say }] } });
       rob("robotHeard").textContent = "« " + say + " »"; rtLine(S, "PERSONNE", say + " (bouton jeux)");
       if (S.respActive) { rtSend({ type: "response.cancel" }); if (S.leoSpeaking) rtSend({ type: "output_audio_buffer.clear" }); }
@@ -6620,6 +6644,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         try { const r = await rtCall({ action: "ping", sid: s.sid }); if (r.stop && LRT.S === s) rtStop(r.reason === "durée maximale" ? "pause" : r.reason); } catch {}
       }, 15e3);
       s.limit = setTimeout(() => { if (LRT.S === s) rtStop("pause"); }, ((d.maxSec || 300) + 5) * 1e3);
+      setTimeout(() => { try { if (LRT.S === s && SL && slOn() && !SL.model) slModel().catch(() => {}); } catch {} }, 10000);   /* v145 : les oreilles se préparent pendant qu'on parle → prêtes dès la fin */
       // v139 : 15 s avant la fin, Léo l'annonce lui-même (fin des minutes du jour, ou simple pause)
       const lastOfDay = d.dailyLeftSec != null && d.dailyLeftSec <= (d.maxSec || 300) + 10;
       s.bye = setTimeout(() => {
@@ -7027,7 +7052,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   async function slModel() {
     if (SL.model) return SL.model;
+    if (SL.loading && Date.now() - (SL.loadAt || 0) > 45000) SL.loading = null;   /* v145 : un chargement bloqué est relancé */
     if (SL.loading) return SL.loading;
+    SL.loadAt = Date.now();
     SL.loading = (async () => {
       await slLoadLib();
       const cache = await caches.open(SL_CACHE);
@@ -7108,7 +7135,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (SL.on && SL.rec) { try { SL.rec.acceptWaveform(ev.inputBuffer); } catch {} }
       };
       SL.src.connect(node); node.connect(SL.ctx.destination);
-      if (!SL.model) { LRT.face = "thinking"; robotStatus("⏳ J'ouvre mes oreilles…"); }
+      if (!SL.model) { robotStatus("⏳ J'ouvre mes oreilles… (ou touche-moi pour parler tout de suite)"); }   /* v145 : plus les 3 points « je réfléchis » */
       const t0 = performance.now();
       await Promise.race([pm, new Promise((_, ko) => setTimeout(() => ko(Error("oreilles trop longues à charger")), 120000))]);
       if (SL.node !== node) return false;   // arrêté pendant le chargement
@@ -7577,7 +7604,15 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
 
 
 
-  rob("robotFaceBox").addEventListener("click", robotTap);
+  rob("robotFaceBox").addEventListener("click", () => {   /* v145 : pendant la conversation, toucher le visage ne coupe plus rien (les enfants montrent l'écran en jouant) */
+    const S = LRT.S;
+    if (rtOn() && LRT.active && S && S.ready) {
+      if (S.muted) { rtUnmute(S); rtReply(); return; }
+      robotStatus("Je t'écoute ! (pour m'arrêter : 🎤)"); clearTimeout(LRT.tapHintT); LRT.tapHintT = setTimeout(() => robotStatus(""), 3000);
+      return;
+    }
+    robotTap();
+  });
   rob("robotMic").addEventListener("click", robotTap);
   function showKeyboardFallback() {
     rob("robotKbd").style.display = "";
