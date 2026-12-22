@@ -487,6 +487,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v118</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -6119,7 +6120,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (!LRT.ac) rtPrime();
       s.ac = LRT.ac;
       s.audio = document.createElement("audio"); s.audio.autoplay = true; s.audio.setAttribute("playsinline", ""); document.body.append(s.audio);
-      s.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      // v118 : on reprend le micro déjà ouvert par l'oreille (pas de 2e demande qui peut bloquer, surtout dans l'app de l'écran d'accueil)
+      LRT.step = "micro";
+      const held = typeof SL !== "undefined" && SL && SL.held && SL.held.active ? SL.held : null;
+      if (held) { try { s.mic = held.clone(); } catch { s.mic = null; } }
+      if (!s.mic) s.mic = await Promise.race([navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), new Promise((_, ko) => setTimeout(() => ko(Error("le micro ne répond pas")), 6000))]);
       if (LRT.ac && LRT.ac.state !== "running") { try { await LRT.ac.resume(); } catch {} }   // v92 : micro ouvert → Safari autorise le son
       if (typeof slRelease === "function") slRelease();   // v92 : la conversation a son micro, on rend celui de l'oreille
       if (LRT.S !== s) return;
@@ -6133,6 +6138,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const dc = s.dc = pc.createDataChannel("oai-events");
       dc.onmessage = (e) => { try { rtEvent(JSON.parse(e.data)); } catch {} };
       dc.onopen = () => { s.dcOpen = true; rtGreet(); };
+      LRT.step = "connexion au serveur";
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       const age = Number(p.age) || 9;
@@ -6143,6 +6149,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (s.firstText) rtLine(s, "PERSONNE", s.firstText + " (phrase de réveil)");
       if (s.firstText && s.mem.on) s.mem.pend.push(s.firstText);
       setTimeout(memDrain, 4000);
+      LRT.step = "connexion audio";
       await pc.setRemoteDescription({ type: "answer", sdp: d.sdp });
       rtGreet();
       robotStatus("");
@@ -6174,12 +6181,23 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     LRT.waking = true; rtPrime();
     LRT.click = performance.now();
     robotStatus("Je me réveille…");
+    LRT.step = "visage";
+    const wd = setTimeout(() => {   // v118 : jamais bloqué en silence — au bout de 15 s on dit où ça coince
+      const S = LRT.S;
+      if (S && S.dcOpen) return;
+      if (!S && !LRT.waking) return;   // conversation déjà finie normalement
+      const st = LRT.step || "?";
+      if (S) rtStop("erreur");
+      LRT.waking = false; camClose(); rtEarRearm(); slRearm();
+      robotStatus("😕 Je n'arrive pas à démarrer (étape : " + st + "). Touche-moi pour réessayer.");
+    }, 15000);
     try {
-      await faceFirst();
+      await Promise.race([faceFirst(), new Promise((r) => setTimeout(r, 3000))]);   // v118 : la caméra ne bloque jamais le réveil
+      LRT.step = "démarrage";
       const p = currentProfile();
       if (!p) { camClose(); openWho(); return; }
       await rtStart(p, first);
-      if (LRT.active) faceWatch(); else { camClose(); rtEarRearm(); slRearm(); }
+      if (LRT.active) faceWatch(); else { clearTimeout(wd); camClose(); rtEarRearm(); slRearm(); }
     } finally { LRT.waking = false; }
   }
   function rtStop(reason) {
