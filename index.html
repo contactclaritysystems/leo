@@ -227,7 +227,7 @@
   #robotHands.on { background: #16a34a; box-shadow: 0 0 0 3px #16a34a55; }
   #hfTap { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; background: rgba(2,6,23,.78); color: #fff; font-size: 22px; line-height: 1.4; padding: 30px; border-radius: 0; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   #hfTap.show { display: flex; }
-  #earBadge { position: absolute; top: 10px; left: 12px; z-index: 4; font-size: 26px; opacity: .75; pointer-events: none; }   /* v114 : état de l'oreille « Salut Léo » */
+  #earBadge { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(22px + env(safe-area-inset-right)); z-index: 4; font-size: 26px; opacity: .75; pointer-events: none; }   /* v114 : état de l'oreille « Salut Léo » */
   #hfTap .big { font-size: 64px; margin-bottom: 12px; }
   #micTest { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 300; background: #0b1220; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   #micTest.open { display: block; }
@@ -437,6 +437,11 @@
   #robotHeard.ignored { display: none !important; }
   #robotStatus:not(.err) { visibility: hidden !important; }
   #robotStatus.err { color: #fca5a5 !important; }
+  /* v115 : en paysage (robot / app plein écran), le visage est centré pour de vrai : un peu moins grand et descendu,
+     les sourcils ne touchent plus le haut et la bouche reste au-dessus des sous-titres */
+  @media (orientation: landscape) {
+    #robot:not(.with-panel) #robotFaceBox { width: min(110vh, 100vw) !important; width: min(110dvh, 100vw) !important; transform: translate(-50%, -44%) !important; }
+  }
 </style>
 </head>
 <body>
