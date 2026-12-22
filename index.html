@@ -600,7 +600,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v150</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v151</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -813,7 +813,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v150</p>
+        <p class="note" style="text-align:center">Léo v151</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -6084,9 +6084,11 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (a.action === "nouveau" && LRT.penduFin && Date.now() - LRT.penduFin < 7000 && !(LRT.lastUserAt > LRT.penduFin)) return { attendre: true, consigne: "Ne relance pas tout de suite : félicite d'abord, demande « On fait une autre partie ? » et attends qu'on te réponde oui." };   /* v150 */
         if (a.action === "nouveau" || !P) {
           const liste = age <= 7 ? PENDU_MOTS[0] : age <= 13 ? PENDU_MOTS[1] : PENDU_MOTS[2];
-          const used = LRT.penduUsed || (LRT.penduUsed = new Set());
-          let L = liste.filter((w) => !used.has(w)); if (!L.length) { used.clear(); L = liste; }
-          const mot = L[Math.floor(Math.random() * L.length)]; used.add(mot);
+          const UK = "leo_pendu_vus_v151_" + ((cp && cp.id) || "x");   /* v151 : mots déjà joués gardés sur l'iPad (par profil) → jamais deux fois le même */
+          let used = []; try { used = JSON.parse(localStorage.getItem(UK) || "[]"); } catch {}
+          let L = liste.filter((w) => !used.includes(w)); if (!L.length) { used = used.filter((w) => !liste.includes(w)); L = liste; }
+          const mot = L[Math.floor(Math.random() * L.length)]; used.push(mot);
+          try { localStorage.setItem(UK, JSON.stringify(used.slice(-400))); } catch {}
           LRT.pendu = { mot, ok: new Set([mot[0], mot[mot.length - 1]]), donnees: new Set([mot[0], mot[mot.length - 1]]), dites: [], ko: [], vies: age <= 7 ? 10 : 8, max: age <= 7 ? 10 : 8, drawn: 0, age };   /* v145 : 1re et dernière lettre affichées dès le départ */
           const r = penduEtat();
           return Object.assign(r, { lettres_donnees: mot[0] + " et " + mot[mot.length - 1], consigne: "Annonce le pendu : un mot de " + mot.length + " lettres, affiché à l'écran avec la première lettre (" + mot[0] + ") et la dernière (" + mot[mot.length - 1] + ") déjà données, " + LRT.pendu.vies + " vies. Demande une lettre." });
@@ -6094,7 +6096,13 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (a.action !== "mot" && nn(a.valeur).replace(/[^a-z]/g, "").length >= 3) a.action = "mot";   /* v150 : un mot envoyé comme « lettre » */
         if (a.action === "mot") {
           const tout = nn(a.valeur).toUpperCase().replace(/[^A-Z]/g, ""), mots = nn(a.valeur).toUpperCase().split(/[^A-Z]+/).filter(Boolean);
-          const prop = (mots.includes(P.mot) || tout.includes(P.mot)) ? P.mot : (mots.sort((x, y) => y.length - x.length)[0] || tout);   /* v150 : « le mot est xylophone » = XYLOPHONE */
+          const S0 = LRT.S, ecrit = S0 && S0.lastTx && Date.now() - S0.lastTx.at < 20000 ? nn(S0.lastTx.tx).toUpperCase() : "";
+          const lev = (x, y) => { const d = Array.from({ length: x.length + 1 }, (_, i) => [i]); for (let j = 1; j <= y.length; j++) d[0][j] = j; for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); return d[x.length][y.length]; };
+          const tol = P.mot.length >= 7 ? 2 : P.mot.length >= 5 ? 1 : 0;
+          const proche = (w) => w === P.mot || (tol && Math.abs(w.length - P.mot.length) <= tol && lev(w, P.mot) <= tol);
+          const motsEcrits = ecrit.split(/[^A-Z]+/).filter(Boolean);
+          const trouve = mots.some(proche) || tout.includes(P.mot) || proche(tout) || motsEcrits.some(proche) || ecrit.replace(/[^A-Z]/g, "").includes(P.mot);   /* v151 : « exilophone » entendu mais « xylophone » écrit → gagné */
+          const prop = trouve ? P.mot : (mots.sort((x, y) => y.length - x.length)[0] || tout);   /* v150 : « le mot est xylophone » = XYLOPHONE */
           P.last = { mot: prop };
           if (prop === P.mot) { [...P.mot].forEach((c) => P.ok.add(c)); }
           else { P.vies = Math.max(0, P.vies - 2); P.ko.push(prop.slice(0, 12) || "?"); }
@@ -6282,10 +6290,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   const BAC_CAT = [["un fruit", 7], ["un légume", 7], ["un animal", 0], ["un prénom", 7], ["un objet de la maison", 7], ["un métier", 8], ["un pays", 8], ["une ville", 9], ["un sport", 8], ["un personnage de dessin animé", 7], ["un aliment", 7], ["un vêtement", 7], ["un instrument de musique", 9], ["un super-héros ou un méchant", 8], ["une marque", 12], ["un film", 12], ["une célébrité", 12]];
   const BAC_SYL = [["un animal", "cha", "chat, chameau"], ["un animal", "la", "lapin"], ["un animal", "pa", "panda, papillon"], ["un animal", "mou", "mouton, mouche"], ["un animal", "co", "cochon, coq"], ["un animal", "sou", "souris"], ["un animal", "pi", "pingouin, pigeon"], ["un animal", "to", "tortue"], ["un animal", "li", "lion"], ["un animal", "che", "cheval, chèvre"], ["un animal", "gi", "girafe"], ["un animal", "ca", "canard, castor"], ["un fruit", "po", "pomme, poire"], ["un fruit", "ba", "banane"], ["un fruit", "fr", "fraise, framboise"], ["un fruit", "ce", "cerise"], ["un fruit", "a", "ananas, abricot"], ["un fruit", "ma", "mangue"], ["un fruit", "ki", "kiwi"], ["un fruit", "ci", "citron"], ["un fruit", "rai", "raisin"], ["un objet de la maison", "ta", "table, tapis"], ["un objet de la maison", "li", "lit, livre"], ["un objet de la maison", "bo", "bol, bouteille"], ["un objet de la maison", "ve", "verre"], ["un objet de la maison", "fo", "fourchette, four"], ["un personnage de dessin animé", "spi", "Spider-Man"], ["un personnage de dessin animé", "si", "Simba"], ["un personnage de dessin animé", "mi", "Minions, Mickey"], ["un personnage de dessin animé", "zo", "Zoro"], ["un personnage de dessin animé", "lu", "Luffy"]];
   // v141 : données et affichage des nouveaux jeux
-  const PENDU_MOTS = [
-    ["CHAT", "LION", "LOUP", "OURS", "VACHE", "POULE", "LAPIN", "BALLE", "LUNE", "ROBOT", "PIZZA", "VELO", "TRAIN", "NUAGE", "POMME", "SOLEIL", "BATEAU", "FRAISE", "GATEAU", "MAISON"],
-    ["DINOSAURE", "PIRATE", "FORTNITE", "CHATEAU", "DRAGON", "GIRAFE", "CHOCOLAT", "VOLCAN", "FUSEE", "PINGOUIN", "ORDINATEUR", "SORCIER", "MANETTE", "KARATE", "AVENTURE", "TRESOR", "CROCODILE", "BALEINE", "PAPILLON", "ASTRONAUTE", "SQUELETTE", "VAMPIRE", "CHEVALIER", "TELESCOPE"],
-    ["LABYRINTHE", "BOULANGERIE", "PHOTOGRAPHIE", "ORNITHORYNQUE", "KAYAK", "ZIGZAG", "ACCORDEON", "HELICOPTERE", "DICTIONNAIRE", "PERROQUET", "XYLOPHONE", "JACUZZI", "CHRYSANTHEME", "RHINOCEROS", "PYRAMIDE", "QUINCAILLERIE", "SAXOPHONE", "THERMOMETRE"]
+  const PENDU_MOTS = [   /* v151 : listes bien plus longues */
+    ["CHAT", "LION", "LOUP", "OURS", "VACHE", "POULE", "LAPIN", "BALLE", "LUNE", "ROBOT", "PIZZA", "VELO", "TRAIN", "NUAGE", "POMME", "SOLEIL", "BATEAU", "FRAISE", "GATEAU", "MAISON", "CHIEN", "TIGRE", "ZEBRE", "SINGE", "CANARD", "MOUTON", "COCHON", "CHEVAL", "POISSON", "TORTUE", "ABEILLE", "FUSEE", "AVION", "CAMION", "AUTO", "MOTO", "JOUET", "POUPEE", "LIVRE", "CRAYON", "STYLO", "TABLE", "CHAISE", "PORTE", "FLEUR", "ARBRE", "FEUILLE", "ETOILE", "PLUIE", "NEIGE", "GLACE", "BANANE", "POIRE", "CERISE", "ORANGE", "CITRON", "TOMATE", "CAROTTE", "BONBON", "CHOCOLAT", "BISCUIT", "GAUFRE", "CREPE", "LAIT", "PAIN", "BEURRE", "SOUPE", "PATES", "FROMAGE", "JARDIN", "PLAGE", "SABLE", "MER", "VAGUE", "BOUCHE", "NEZ", "OREILLE", "MAIN", "PIED", "DOIGT", "DENT", "CHAUSSURE", "BONNET", "ECHARPE", "PULL", "ROBE", "LUNETTES", "BALLON", "TOBOGGAN", "PARC", "ECOLE", "CARTABLE", "COPAIN", "MAMAN", "PAPA", "BEBE", "DODO", "LIT", "DOUDOU", "NOEL", "CADEAU", "SAPIN"],
+    ["DINOSAURE", "PIRATE", "FORTNITE", "CHATEAU", "DRAGON", "GIRAFE", "VOLCAN", "PINGOUIN", "ORDINATEUR", "SORCIER", "MANETTE", "KARATE", "AVENTURE", "TRESOR", "CROCODILE", "BALEINE", "PAPILLON", "ASTRONAUTE", "SQUELETTE", "VAMPIRE", "CHEVALIER", "TELESCOPE", "PLANETE", "GALAXIE", "COMETE", "MONTAGNE", "CASCADE", "RIVIERE", "FORET", "JUNGLE", "DESERT", "ILE", "CHAMPION", "FOOTBALL", "GARDIEN", "ARBITRE", "STADE", "MAILLOT", "TROPHEE", "MEDAILLE", "RAQUETTE", "PISCINE", "NATATION", "VACANCES", "CAMPING", "TENTE", "BOUSSOLE", "CARTE", "LAMPE", "ECLAIR", "TONNERRE", "TEMPETE", "PERROQUET", "HIBOU", "ECUREUIL", "HERISSON", "KANGOUROU", "GORILLE", "PANTHERE", "REQUIN", "DAUPHIN", "PIEUVRE", "MEDUSE", "COQUILLAGE", "HELICE", "FUSEE", "ROBOTIQUE", "MAGICIEN", "BAGUETTE", "POTION", "SORCIERE", "FANTOME", "MOMIE", "ZOMBIE", "NINJA", "SAMOURAI", "EPEE", "BOUCLIER", "ARMURE", "COURONNE", "PRINCESSE", "ROYAUME", "LICORNE", "GEANT", "LUTIN", "TROLL", "CAVERNE", "GROTTE", "TUNNEL", "LABORATOIRE", "INVENTION", "BATTERIE", "GUITARE", "TROMPETTE", "PIANO", "MUSIQUE", "CHANSON"],
+    ["LABYRINTHE", "BOULANGERIE", "PHOTOGRAPHIE", "ORNITHORYNQUE", "KAYAK", "ZIGZAG", "ACCORDEON", "HELICOPTERE", "DICTIONNAIRE", "PERROQUET", "XYLOPHONE", "JACUZZI", "CHRYSANTHEME", "RHINOCEROS", "PYRAMIDE", "QUINCAILLERIE", "SAXOPHONE", "THERMOMETRE", "ARCHIPEL", "HIPPOPOTAME", "PARACHUTE", "KALEIDOSCOPE", "METEORITE", "ENCYCLOPEDIE", "CHAUDRONNERIE", "PATISSERIE", "CHOCOLATERIE", "CONFISERIE", "MARATHON", "PHARMACIE", "BIBLIOTHEQUE", "ARCHITECTE", "ASTRONOMIE", "DEMOCRATIE", "PHILOSOPHIE", "GEOGRAPHIE", "MATHEMATIQUES", "ALGORITHME", "CRYPTOGRAMME", "HIEROGLYPHE", "MAYONNAISE", "BOUILLABAISSE", "CALANQUE", "MISTRAL", "SARDINE", "ABRICOT", "RHUBARBE", "CORNICHON", "TOURNESOL", "ESCARGOT", "SCARABEE", "LIBELLULE", "CAMELEON", "SALAMANDRE", "ANTILOPE", "CHIMPANZE", "ORANGOUTAN", "WAGON", "VOYAGEUR", "AEROPORT", "SCAPHANDRE", "SUBMERSIBLE", "BOOMERANG", "HAMAC", "IGLOO", "YOGOURT", "JONGLEUR", "ACROBATE", "TRAMPOLINE"]
   ];
   /* v145 : animaux plus difficiles pour les grands (8 ans et plus) */
   const ANIMAUX_DUR = [["dauphin", "Kiii kiii kiii ! Tic tic tic !", "il vit dans la mer mais ce n'est pas un poisson, il saute hors de l'eau"], ["phoque", "Ôrf ôrf ôrf !", "il vit sur la banquise et tape dans ses nageoires"], ["paon", "Léon ! Léon !", "il fait la roue avec ses magnifiques plumes"], ["cigale", "Cri cri cri cri cri !", "un insecte qui chante l'été en Provence"], ["pigeon", "Rou rou rou rou !", "on en voit plein sur les places des villes"], ["mouette", "Kiaw ! Kiaw ! Kiaw !", "un oiseau blanc du bord de mer, au port de Marseille"], ["perroquet", "Coco ! Bonjour coco !", "un oiseau coloré qui répète ce qu'on dit"], ["cerf", "Brrrôôôââââ !", "il a de grands bois sur la tête et vit dans la forêt"], ["gorille", "Hou hou hou ! (et il se tape la poitrine)", "le plus grand des singes"], ["tigre", "Grrraaaou !", "un grand félin orange avec des rayures noires"]];
