@@ -488,7 +488,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v125</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v126</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -5699,7 +5699,16 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   // v100 : MODE TÉLÉ — pendant qu'une vidéo/musique passe, Léo n'obéit qu'à son nom ou à une courte commande télé (les paroles des chansons sont ignorées)
   const TV_CMD = { pause: ["pause", "attends", "attend"], reprendre: ["reprends", "reprend", "remets", "remet", "relance", "continue", "play"], suivante: ["suivante", "suivant", "prochaine", "prochain", "change", "zappe", "passe", "autre"], precedente: ["precedente", "precedent", "avant", "reviens", "retour", "derniere"], stop: ["arrete", "arretes", "stop", "coupe", "ferme", "quitte", "termine", "eteins"], volume_plus: ["monte", "augmente", "fort", "plus", "volume", "son"], volume_moins: ["baisse", "diminue", "moins", "doucement", "volume", "son"], eteindre: ["eteins", "eteint", "eteindre", "coupe", "ferme"], pub: ["pub", "pubs", "publicite", "annonce", "ignore", "ignorer", "saute", "passe"] };
   const TV_ALL = new Set([].concat(...Object.values(TV_CMD), ["mets", "met", "lance", "joue", "volume", "son", "musique", "video", "chanson", "tele"]));
-  function tvAddressed(tx) { const w = rtWords(tx); if (!w.length) return false; if (w.includes("leo") || w.includes("leon")) return true; return w.length <= 6 && w.some((x) => TV_ALL.has(x)); }
+  // v126 : une vraie demande (« mets-moi une autre chanson de Gims s'il te plaît ») passe même si elle est longue :
+  // un verbe d'ordre + un mot de télé/musique suffit (jusqu'à 16 mots) ; les paroles de chanson restent ignorées
+  const TV_VERB = new Set(["mets", "met", "mettre", "remets", "lance", "joue", "change", "passe", "coupe", "arrete", "monte", "baisse", "ignore", "saute", "eteins", "reprends", "continue", "pause", "stop", "suivante", "suivant", "precedente", "precedent", "volume"]);
+  const TV_OBJ = new Set(["musique", "chanson", "son", "video", "clip", "tele", "television", "youtube", "pub", "volume", "suivante", "suivant", "autre", "titre", "dessin", "anime", "episode", "film"]);
+  function tvAddressed(tx) {
+    const w = rtWords(tx); if (!w.length) return false;
+    if (w.includes("leo") || w.includes("leon") || w.includes("lea")) return true;
+    if (w.length <= 6 && w.some((x) => TV_ALL.has(x))) return true;
+    return w.length <= 16 && w.some((x) => TV_VERB.has(x)) && w.some((x) => TV_OBJ.has(x));
+  }
   function tvAllowed(s, action) {   // la commande correspond-elle vraiment à ce qu'on vient de dire ?
     if (!s || !s.tvOn || action === "mettre") return true;
     const h = s.lastTx; if (!h || Date.now() - h.at > 20000) return false;
@@ -6009,7 +6018,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         if (B && B.id === ev.item_id && B.duringLeo && !B.confirmed) { clearTimeout(B.timer); B.waiting = true; B.fallback = setTimeout(() => rtIgnore(B), 1500); }
         else if (s.tvOn) {   // v100 : télé en marche → on lit d'abord la phrase ; pas de texte = musique → silence
           s.stopAt = performance.now(); clearTimeout(s.replyTimer); s.tvItem = ev.item_id;
-          s.replyTimer = setTimeout(() => { if (LRT.S === s && s.tvItem === ev.item_id) { s.replyTimer = null; s.tvItem = null; rtSend({ type: "conversation.item.delete", item_id: ev.item_id }); LRT.face = "idle"; } }, 4000);
+          s.replyTimer = setTimeout(() => { if (LRT.S === s && s.tvItem === ev.item_id) { s.replyTimer = null; s.tvItem = null; rtSend({ type: "conversation.item.delete", item_id: ev.item_id }); LRT.face = "idle"; } }, 7000);   // v126 : 7 s (la transcription est plus lente avec la musique)
           LRT.face = "listening";
         }
         else if (s.riddle && Date.now() - s.riddle.at < 120000) {   // v93 : devinette en cours → la page lit d'abord la phrase (écho, bonne réponse, abandon…)
