@@ -442,6 +442,10 @@
   @media (orientation: landscape) {
     #robot:not(.with-panel) #robotFaceBox { width: min(110vh, 100vw) !important; width: min(110dvh, 100vw) !important; transform: translate(-50%, -44%) !important; }
   }
+  /* v116 : seulement le bouton micro, petit, en bas à droite (répéter et stop se font à la voix) */
+  #robot #robotRepeat, #robot #robotStop { display: none !important; }
+  #robot .rctl, #robot:not(.with-panel) .rctl { left: auto !important; right: calc(18px + env(safe-area-inset-right)) !important; top: auto !important; bottom: calc(18px + env(safe-area-inset-bottom)) !important; transform: none !important; width: auto !important; }
+  #robot .rctl #robotMic { width: 46px !important; height: 46px !important; font-size: 20px !important; margin: 0 !important; }
 </style>
 </head>
 <body>
