@@ -268,6 +268,44 @@
   #gameBox.show { display: block; }
   #gameBox .gbig { color: #fff; font-size: 40px; font-weight: 800; letter-spacing: 6px; }
   #gameBox .gsmall { color: #93c5fd; font-size: 18px; margin-top: 4px; }
+  #gameBox.pop { animation: gpop .35s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes gpop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+  #gameBox.win { border-color: #4ade80; box-shadow: 0 0 30px #22c55e66; }
+  #gameBox.shake { animation: gshake .45s; border-color: #f87171; }
+  @keyframes gshake { 0%,100% { transform: translateX(-50%); } 20%,60% { transform: translateX(calc(-50% - 10px)); } 40%,80% { transform: translateX(calc(-50% + 10px)); } }
+  #gameBox.party::after { content: "🎉 ✨ 🎊 ✨ 🎉"; position: absolute; left: 0; right: 0; top: -34px; font-size: 26px; animation: gfloat 1.2s ease-in-out infinite alternate; }
+  @keyframes gfloat { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+  #gameBox .gtitle { display: inline-block; color: #c4b5fd; font-size: 15px; font-weight: 700; letter-spacing: .5px; background: #312e81aa; border-radius: 999px; padding: 2px 12px; margin-bottom: 6px; }
+  #gameBox .gtext { color: #f8fafc; font-size: 22px; font-weight: 600; line-height: 1.3; max-width: 70vw; margin: 4px auto; }
+  #gameBox .gchoix { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+  #gameBox .gchoix span { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 6px 14px; color: #e2e8f0; font-size: 20px; }
+  #gameBox .gchoix b { color: #facc15; margin-right: 4px; }
+  #gameBox .gdots { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
+  #gameBox .gdots i { width: 12px; height: 12px; border-radius: 50%; background: #334155; display: block; }
+  #gameBox .gdots i.ok { background: #22c55e; } #gameBox .gdots i.ko { background: #ef4444; } #gameBox .gdots i.cur { background: #facc15; animation: gpulse 1s infinite; }
+  #gameBox .gbig.gok { color: #4ade80; } #gameBox .gbig.gko { color: #f87171; }
+  #gameBox .gbig.gq, #gameBox .gbig.gemo { font-size: 54px; letter-spacing: 0; }
+  #gameBox .gbig.gq { animation: gpulse 1.2s ease-in-out infinite; }
+  @keyframes gpulse { 50% { transform: scale(1.15); } }
+  #gameBox .gbig.reveal { font-size: 72px; letter-spacing: 0; animation: gbounce .7s; }
+  @keyframes gbounce { 0% { transform: scale(.2) rotate(-20deg); } 60% { transform: scale(1.25) rotate(8deg); } 100% { transform: scale(1); } }
+  #gameBox .gbig.gletter { font-size: 76px; color: #facc15; letter-spacing: 4px; }
+  #gameBox .gbig.roll { opacity: .7; filter: blur(1px); }
+  #gameBox .gbig.land { animation: gbounce .5s; }
+  #gameBox .gbig.gword { color: #f9a8d4; letter-spacing: 2px; }
+  #gameList { display: none; position: absolute; inset: 0; z-index: 30; background: rgba(2,6,23,.97); padding: calc(20px + env(safe-area-inset-top)) 24px 24px; overflow: auto; }
+  #gameList.show { display: block; animation: gfade .25s; }
+  @keyframes gfade { from { opacity: 0; } }
+  #gameList .glhead { color: #fff; font-size: 30px; font-weight: 800; text-align: center; margin-bottom: 18px; }
+  #gameList .glgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; max-width: 1100px; margin: 0 auto; }
+  #gameList .glcard { display: flex; flex-direction: column; align-items: center; gap: 4px; background: linear-gradient(160deg, #1e293b, #172554); border: 1px solid #334155; border-radius: 20px; padding: 16px 10px; color: #fff; cursor: pointer; font: inherit; }
+  #gameList .glcard:active { transform: scale(.95); border-color: #a78bfa; }
+  #gameList .gle { font-size: 46px; line-height: 1.1; }
+  #gameList .gln { font-size: 19px; font-weight: 800; }
+  #gameList .gld { font-size: 14px; color: #94a3b8; text-align: center; }
+  #gameList .glx { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 18px; width: 46px; height: 46px; border-radius: 50%; background: #334155; color: #fff; font-size: 20px; border: 0; }
+  #robot .rctl #robotGames { width: 46px; height: 46px; font-size: 22px; margin: 0 10px 0 0; border-radius: 50%; border: 0; background: #7c3aed; box-shadow: 0 0 0 4px #7c3aed33; color: #fff; padding: 0; }
+  #robot .rctl { display: flex !important; flex-direction: row !important; align-items: center; }
   #gameBox .pendu { display: flex; align-items: center; gap: 18px; text-align: left; }
   #gameBox .pdroite { display: flex; flex-direction: column; gap: 8px; }
   #gameBox .pmot span { display: inline-block; min-width: 30px; text-align: center; margin: 0 3px; }
@@ -538,17 +576,19 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v143</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v144</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
   <div id="gameBox" aria-live="polite"></div>
+  <div id="gameList" role="dialog" aria-label="Liste des jeux"></div>
   <form id="robotBar" class="rbar" autocomplete="off">
     <input id="robotInput" type="text" enterkeyhint="send" placeholder="Écris à Léo…" aria-label="Message à Léo">
     <button type="submit" id="robotSend" aria-label="Envoyer">➤</button>
   </form>
   <div class="rctl">
     <button type="button" id="robotRepeat" class="grey" aria-label="Répéter">🔁</button>
+    <button type="button" id="robotGames" aria-label="Les jeux">🎮</button>
     <button type="button" id="robotMic" aria-label="Parler à Léo">🎤</button>
     <button type="button" id="robotStop" class="grey" aria-label="Arrêter la voix">⏹</button>
     <button type="button" id="robotKbd" class="grey kbd" aria-label="Clavier" style="display:none">⌨️</button>
@@ -749,7 +789,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v143</p>
+        <p class="note" style="text-align:center">Léo v144</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -6010,7 +6050,8 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         const used = LRT.aniUsed || (LRT.aniUsed = new Set());
         let L = ANIMAUX.filter((x) => !used.has(x[0])); if (!L.length) { used.clear(); L = ANIMAUX; }
         const x = L[Math.floor(Math.random() * L.length)]; used.add(x[0]);
-        gameShow("🐾 Devine l'animal !");
+        gameShow("❓", "Écoute bien le cri… c'est quel animal ?", { titre: "🐾 Devine l'animal", cls: "gq" });
+        LRT.secret = { nom: x[0], emoji: ANI_EMO[x[0]] || "🐾", titre: "🐾 Devine l'animal" };
         return { animal_secret: x[0], cri_a_imiter: x[1], indice: x[2], consigne: "Imite ce cri avec ta voix, joyeusement : « " + x[1] + " », puis demande « Quel animal fait ce bruit ? ». Ne dis JAMAIS le nom avant qu'on l'ait trouvé. Bonne réponse = « " + x[0] + " » (accepte aussi le pluriel ou le petit). 2e essai raté → l'indice ; 3e → révèle-le." };
       }
       if (name === "pendu") {
@@ -6021,7 +6062,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           let L = liste.filter((w) => !used.has(w)); if (!L.length) { used.clear(); L = liste; }
           const mot = L[Math.floor(Math.random() * L.length)]; used.add(mot);
           LRT.pendu = { mot, ok: new Set(), ko: [], vies: age <= 7 ? 10 : 8, max: age <= 7 ? 10 : 8 };
-          const r = penduEtat(); gameShow(penduAff());
+          const r = penduEtat();
           return Object.assign(r, { consigne: "Annonce le pendu : un mot de " + mot.length + " lettres (il est affiché à l'écran), " + LRT.pendu.vies + " vies. Demande une première lettre." });
         }
         if (a.action === "mot") {
@@ -6034,34 +6075,36 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           if (P.ok.has(l) || P.ko.includes(l)) { const r = penduEtat(); return Object.assign(r, { deja_proposee: l, consigne: "Dis gentiment que la lettre " + l + " a déjà été proposée, et demande-en une autre." }); }
           if (P.mot.includes(l)) P.ok.add(l); else { P.ko.push(l); P.vies--; }
         }
-        const r = penduEtat(); gameShow(penduAff());
-        if (r.statut !== "en_cours") { setTimeout(gameHide, 9000); LRT.pendu = null; }
+        const r = penduEtat();
+        if (r.statut !== "en_cours") { gameHideLater(9000); LRT.pendu = null; }
         return Object.assign(r, { consigne: r.statut === "gagne" ? "BRAVO, le mot était « " + r.mot + " » ! Félicite, puis propose une autre partie." : r.statut === "perdu" ? "Perdu : le mot était « " + r.mot + " ». Dis-le gentiment et propose une revanche." : "Dis le résultat en une phrase (combien de fois la lettre est dans le mot, ou les vies qui restent), puis demande la lettre suivante." });
       }
       // ---- calcul chrono ----
       const C = LRT.calc && Date.now() - LRT.calc.at < 10 * 60e3 ? LRT.calc : null;
       if (a.action === "question" || !C) {
-        const c = C && C.n < 10 && C.pid === (cp && cp.id) ? C : (LRT.calc = { n: 0, score: 0, temps: 0, pid: cp && cp.id, deja: new Set(), at: Date.now() });
+        const c = C && C.n < 10 && C.pid === (cp && cp.id) ? C : (LRT.calc = { n: 0, score: 0, temps: 0, pid: cp && cp.id, deja: new Set(), at: Date.now(), res: [] });
         if (c.n >= 10) return { fin: true, consigne: "La partie est finie : propose d'en refaire une." };
         let q, k = 0;
         do { q = calcGen(age); k++; } while (c.deja.has(q.txt) && k < 30);
         c.deja.add(q.txt); c.q = q; c.t0 = Date.now(); c.at = Date.now(); c.n++;
-        gameShow(q.txt + " = ?", "Question " + c.n + "/10 · Score " + c.score);
+        gameShow(q.txt + " = ?", "Question " + c.n + "/10 · Score " + c.score, { titre: "🧮 Défi calcul", dots: { n: 10, r: c.res || [] }, chrono: true });
         return { question: q.dire, numero: c.n, sur: 10, consigne: "Pose ce calcul tout de suite, très court : « " + q.dire + " ? »" };
       }
       if (!C.q) return { consigne: "Pose d'abord une question (action question)." };
       const juste = Number(a.valeur) === C.q.rep, sec = Math.max(0.3, (Date.now() - C.t0) / 1000 - 1.5);
       if (juste) { C.score++; C.temps += sec; }
-      const rep = C.q.rep; C.q = null; C.at = Date.now();
+      const rep = C.q.rep; C.qtxt = C.q.txt; C.q = null; C.at = Date.now();
       const out = { juste, bonne_reponse: rep, secondes: Math.round(sec * 10) / 10, score: C.score, numero: C.n, sur: 10 };
-      gameShow((juste ? "✅ " : "❌ ") + rep, "Score " + C.score + "/" + C.n + (juste ? " · ⏱ " + out.secondes.toString().replace(".", ",") + " s" : ""));
+      (C.res || (C.res = [])).push(juste ? 1 : 0);
+      gameShow(C.qtxt + " = " + rep, (juste ? "Bravo !" : "C'était " + rep) + " · Score " + C.score + "/" + C.n + (juste ? " · ⏱ " + out.secondes.toString().replace(".", ",") + " s" : ""), { titre: "🧮 Défi calcul", cls: juste ? "gok" : "gko", fx: juste ? "win" : "shake", dots: { n: 10, r: C.res } });
       if (C.n >= 10) {
         const key = "leo_calc_record_v141_" + (C.pid || "x"); let rec = null; try { rec = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
         const moy = C.score ? Math.round((C.temps / C.score) * 10) / 10 : 0;
         const mieux = !rec || C.score > rec.score || (C.score === rec.score && moy < rec.moy);
         if (mieux) try { localStorage.setItem(key, JSON.stringify({ score: C.score, moy })); } catch {}
-        LRT.calc = null; setTimeout(gameHide, 9000);
-        gameShow("🏁 " + C.score + "/10", "⏱ " + String(moy).replace(".", ",") + " s par réponse" + (mieux ? " · 🏆 RECORD !" : ""));
+        LRT.calc = null;
+        gameShow((mieux ? "🏆 " : "🏁 ") + C.score + "/10", "⏱ " + String(moy).replace(".", ",") + " s par réponse" + (mieux ? " · NOUVEAU RECORD !" : ""), { titre: "🧮 Défi calcul", fx: mieux ? "win party" : "", dots: { n: 10, r: C.res || [] } });
+        gameHideLater(15000);
         return Object.assign(out, { fin: true, temps_moyen: moy, nouveau_record: mieux, ancien_record: rec, consigne: "C'est fini : annonce le score sur 10 et le temps moyen" + (mieux ? ", et que c'est un NOUVEAU RECORD (bravo !)" : rec ? ", et le record à battre (" + rec.score + "/10)" : "") + ". Propose une revanche." });
       }
       return Object.assign(out, { consigne: (juste ? "Dis « Bravo ! » (ou « Juste ! »)" : "Dis gentiment que c'était " + rep) + " en 3 mots, puis ENCHAÎNE tout de suite avec l'outil calcul action question." });
@@ -6087,6 +6130,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const B = LRT.bac && Date.now() - LRT.bac.at < 10 * 60e3 && LRT.bac.n < 5 ? LRT.bac : (LRT.bac = { n: 0 });
       B.n++; B.at = Date.now();
       out.manche = B.n + " sur 5";
+      { const cat = String(out.categorie || ""); gameShow(out.lettre || out.syllabe, cat.charAt(0).toUpperCase() + cat.slice(1) + " qui commence par " + (out.lettre ? "la lettre " + out.lettre : "le son « " + String(out.syllabe).toLowerCase() + " »"), { titre: "📝 Petit bac · manche " + B.n + "/5", cls: "gletter", roll: true, dots: { n: 5, r: Array(B.n - 1).fill(1) } }); }
       out.consigne += B.n < 5 ? " C'est la manche " + B.n + " sur 5. Après la réponse (bravo ou correction), ENCHAÎNE DIRECTEMENT la manche suivante en rappelant l'outil petit_bac : ne demande PAS si on veut continuer ni changer de thème." : " C'est la DERNIÈRE manche (5 sur 5). Après la réponse, annonce le score final et le gagnant, puis demande seulement là si on refait une partie.";
       if (s) { s.log.bac = (s.log.bac || 0) + 1; rtLine(s, "info", "Petit bac " + B.n + "/5 : " + out.categorie + " / " + (out.lettre || out.syllabe) + (a.joueur ? " pour " + a.joueur : "")); }
       return Object.assign({ ok: true, age_joueur: age }, out);
@@ -6096,10 +6140,13 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (s) { dvEnd(s); s.log.pm = (s.log.pm || 0) + 1; }
       if (a.mode === "leo_devine") {
         if (s) rtLine(s, "info", "Personnage mystère : Léo devine");
+        gameShow("🔮", "Pense à un personnage… et Léo va deviner !", { titre: "🕵️ Personnage mystère", cls: "gq" });
         return { ok: true, consigne: "C'est toi qui devines. Demande-leur de penser à un personnage (dessin animé, super-héros, jeu vidéo, film, footballeur…) et de te dire « c'est bon » quand c'est fait. Ensuite UNE question à la fois, à réponse oui ou non, des plus larges aux plus précises. Compte tes questions ; au plus tard à la 20e, propose un nom. Si tu te trompes, continue ; si tu perds, demande qui c'était et félicite-les." };
       }
       const x = await pmPick(p);
       if (s) rtLine(s, "info", "Personnage mystère n°" + x.id + " (" + x.c + ")");
+      gameShow("🕵️", "Léo pense à un personnage : posez vos questions, il répond par oui ou par non !", { titre: "🕵️ Personnage mystère", cls: "gq" });
+      LRT.secret = { nom: x.nom, emoji: "🎉", titre: "🕵️ Personnage mystère" };
       return { ok: true, personnage_secret: x.nom, categorie: x.c, consigne: "Tu penses à ce personnage. Ne dis JAMAIS son nom (ni un nom qui le trahit) avant qu'on l'ait trouvé ou qu'on abandonne. Dis seulement : « J'ai trouvé mon personnage ! Posez-moi vos questions, je réponds par oui ou par non. » Ensuite tu réponds en un mot (« Oui ! », « Non ! », « Je ne sais pas »), sans jamais ajouter d'indice. Toutes les 5 questions, dis combien il y en a eu. Si on propose le bon nom : bravo, et tu dis ce qu'il fallait trouver. Si on te demande un indice ou si on bloque après 10 questions, donne UN petit indice. Si on abandonne (« langue au chat »), révèle le nom avec plaisir." };
     }
     if (name === "tele") {   // v95 : télé / YouTube (via la fonction leo-tv)
@@ -6122,6 +6169,15 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const surTv = d.tele ? " sur la télé « " + d.tele + " »" : "";   // v123 : il dit sur quelle télé
       return Object.assign(d, { consigne: court ? "Dis seulement, joyeusement : « C'est bon, j'ai mis " + court + surTv + " ! » (ce titre court tel quel, rien de plus long)." : a.action === "mettre" ? "Dis en quelques mots ce que tu as mis." : a.action === "pub" ? "Dis juste « C'est fait ! ». (Si la pub reste, c'est que le bouton Ignorer n'est pas encore là : on pourra redemander dans quelques secondes — ne le dis que si on te dit que ça n'a pas marché.)" : "Confirme en deux ou trois mots." });
     }
+    if (name === "ecran_jeu") {   // v144 : quiz, rimes, mot interdit, liste des jeux
+      const s = LRT.S; if (s) rtLine(s, "info", "Écran : " + (a.jeu || "?") + (a.texte ? " « " + String(a.texte).slice(0, 60) + " »" : ""));
+      const th = String(a.titre || "").slice(0, 30), sc = String(a.score || "").slice(0, 60), tx = String(a.texte || "").slice(0, 160);
+      if (a.jeu === "liste") { gameListShow(); return { ok: true, consigne: "La liste des jeux est affichée : cite 3 ou 4 jeux en une phrase et demande lequel ils veulent." }; }
+      if (a.jeu === "quiz") gameShow("", sc, { titre: "❓ Quiz" + (th ? " · " + th : ""), texte: tx, choix: Array.isArray(a.choix) ? a.choix.map((c) => String(c).replace(/^\s*[A-Da-d]\s*[).:\-–]\s*/, "")) : [] });
+      else if (a.jeu === "rimes") gameShow(tx, sc || "Trouve un mot qui rime !", { titre: "🎵 Mots qui riment", cls: "gword" });
+      else if (a.jeu === "mot_interdit") gameShow("🤐", sc, { titre: "🤐 Mot interdit", texte: tx });
+      return { ok: true };
+    }
     if (name === "grimace") {   // v94 : instantané, sur l'iPad
       const t = grimDo(String(a.type || "au_hasard"));
       const s = LRT.S; if (s) { s.log.grim = (s.log.grim || 0) + 1; rtLine(s, "info", "Grimace : " + t); }
@@ -6131,6 +6187,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       const s = LRT.S, p = currentProfile();
       const x = await dvPick(p || { id: "?", age: 9 }, a.genre);
       if (s) { dvEnd(s); s.riddle = { id: x.id, g: x.g, q: x.q, a: x.a, h: x.h, k: x.k, tries: 0, hinted: false, at: Date.now() }; s.log.dvAsked = (s.log.dvAsked || 0) + 1; rtLine(s, "info", "Devinette n°" + x.id + " (" + x.g + ")"); }
+      gameShow(x.g === "blague" ? "😂" : "🤔", "", { titre: x.g === "blague" ? "😂 Blague" : "🤔 Devinette", texte: x.q, cls: "gemo", min: 3 });
       return { question: x.q, consigne: "Pose cette " + (x.g === "blague" ? "blague" : "devinette") + " avec tes mots, puis ARRÊTE-TOI et attends. Tu ne connais pas la réponse : n'en donne aucune, ni indice." };
     }
     if (name === "se_souvenir" || name === "retenir") {   // v89 : mémoire (fonction leo-memory)
@@ -6145,7 +6202,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     }
     throw Error("outil inconnu : " + name);
   }
-  const RT_GAMES = /^(pendu|calcul|animal|petit_bac|devinette|personnage)$/;
+  const RT_GAMES = /^(pendu|calcul|animal|petit_bac|devinette|personnage|ecran_jeu)$/;
   function rtGameMode(s, on) {   /* v143 : en jeu, Léo laisse le temps de réfléchir avant de répondre */
     if (!s || !!s.gameSlow === on) return;
     s.gameSlow = on;
@@ -6204,23 +6261,98 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (!toutes.length) dites.append(el("span", "plab", "aucune")); else toutes.forEach(([c, b]) => dites.append(el("span", b ? "lok" : "lko", c)));
     const vies = el("div", "gsmall", st === "gagne" ? "🎉 Gagné !" : st === "perdu" ? "😢 Perdu… le mot était " + P.mot : "❤️ " + Math.max(0, P.vies) + " vie" + (P.vies > 1 ? "s" : "") + " · " + P.mot.length + " lettres");
     droite.append(mot, dites, vies); box.append(dess, droite);
-    clearTimeout(LRT.gameT); g.replaceChildren(box); g.classList.add("show");
+    const ti = el("div", "gtitle", "🪢 Le pendu");
+    gameReset(g, st === "gagne" ? "win" : ""); g.replaceChildren(ti, box);
     LRT.gameT = setTimeout(gameHide, (st === "en_cours" ? 10 : 1) * 60e3);
   }
-  function gameShow(big, small) {
-    const g = document.getElementById("gameBox"); if (!g) return;
-    clearTimeout(LRT.gameT); g.replaceChildren(el("div", "gbig", big || ""), el("div", "gsmall", small || "")); g.classList.add("show");
-    LRT.gameT = setTimeout(gameHide, 5 * 60e3);
+  /* v144 : une carte visuelle pour chaque jeu (titre, grand texte, question, choix, points de progression, chrono, animation) */
+  function gameReset(g, fx) {
+    clearTimeout(LRT.gameT); clearInterval(LRT.gameTick); clearInterval(LRT.gameRoll); LRT.gameSeq = (LRT.gameSeq || 0) + 1;
+    g.className = ""; void g.offsetWidth; g.className = "show pop" + (fx ? " " + fx : "");
   }
-  function gameHide() { const g = document.getElementById("gameBox"); if (g) g.classList.remove("show"); }
+  function gameShow(big, small, o) {
+    o = o || {};
+    const g = document.getElementById("gameBox"); if (!g) return;
+    gameReset(g, o.fx);
+    const kids = [];
+    if (o.titre) kids.push(el("div", "gtitle", o.titre));
+    let bigEl = null;
+    if (big) { bigEl = el("div", "gbig" + (o.cls ? " " + o.cls : ""), big); kids.push(bigEl); }
+    if (o.texte) kids.push(el("div", "gtext", o.texte));
+    if (o.choix && o.choix.length) { const c = el("div", "gchoix"); o.choix.slice(0, 4).forEach((x, i) => { const b = el("span", "", ""); b.append(el("b", "", String.fromCharCode(65 + i))); b.append(document.createTextNode(" " + String(x).slice(0, 60))); c.append(b); }); kids.push(c); }
+    if (o.dots) { const d = el("div", "gdots"); for (let i = 0; i < o.dots.n; i++) d.append(el("i", o.dots.r[i] === 1 ? "ok" : o.dots.r[i] === 0 ? "ko" : i === o.dots.r.length ? "cur" : "", "")); kids.push(d); }
+    let smallEl = null;
+    if (small || o.chrono) { smallEl = el("div", "gsmall", small || ""); kids.push(smallEl); }
+    g.replaceChildren(...kids);
+    if (o.chrono && smallEl) { const t0 = Date.now(), base = small ? small + " · " : ""; const tick = () => { smallEl.textContent = base + "⏱ " + Math.floor((Date.now() - t0) / 1000) + " s"; }; tick(); LRT.gameTick = setInterval(tick, 250); }
+    if (o.roll && bigEl) {   /* la lettre « tourne » avant de s'arrêter */
+      const fin = big, A = "ABCDEFGHIJLMNOPRSTUV"; let k = 0; bigEl.classList.add("roll");
+      LRT.gameRoll = setInterval(() => { if (++k > 12) { clearInterval(LRT.gameRoll); bigEl.textContent = fin; bigEl.classList.remove("roll"); bigEl.classList.add("land"); return; } bigEl.textContent = fin.length > 1 ? fin.split("").map(() => A[Math.floor(Math.random() * A.length)]).join("") : A[Math.floor(Math.random() * A.length)]; }, 70);
+    }
+    LRT.gameT = setTimeout(gameHide, (o.min || 6) * 60e3);
+    return LRT.gameSeq;
+  }
+  function gameHide() { const g = document.getElementById("gameBox"); if (g) g.classList.remove("show"); clearInterval(LRT.gameTick); clearInterval(LRT.gameRoll); LRT.secret = null; }
+  function gameHideLater(ms) { const q = LRT.gameSeq; setTimeout(() => { if (LRT.gameSeq === q) gameHide(); }, ms); }
+  /* v144 : un secret (animal, personnage) se dévoile à l'écran dès qu'il est trouvé — ou dit par Léo */
+  function gameSecretCheck(tx) {
+    const S = LRT.secret; if (!S || !tx) return;
+    const w = rtWords(tx).map((x) => x.replace(/s$/, "")), need = rtWords(S.nom).filter((x) => x.length >= 3).map((x) => x.replace(/s$/, ""));
+    if (!need.length || !need.every((x) => w.includes(x))) return;
+    LRT.secret = null;
+    gameShow(S.emoji, S.nom.charAt(0).toUpperCase() + S.nom.slice(1) + " !", { titre: S.titre, cls: "reveal", fx: "win" });
+    gameHideLater(12000);
+  }
+  const ANI_EMO = { vache: "🐄", chat: "🐱", chien: "🐶", coq: "🐓", mouton: "🐑", cochon: "🐷", canard: "🦆", "âne": "🫏", cheval: "🐴", lion: "🦁", loup: "🐺", grenouille: "🐸", serpent: "🐍", hibou: "🦉", poule: "🐔", "éléphant": "🐘", singe: "🐒", abeille: "🐝", souris: "🐭", "chèvre": "🐐", dindon: "🦃", corbeau: "🐦‍⬛" };
+  /* v144 : la liste de tous les jeux (bouton 🎮, ou « à quoi on peut jouer ? ») */
+  const LEO_JEUX = [
+    ["🪢", "Le pendu", "Trouve le mot lettre par lettre", "On joue au pendu !"],
+    ["🧮", "Défi calcul", "Tables et calcul, chronométré", "On fait un défi de calcul !"],
+    ["🐾", "Devine l'animal", "Léo imite un cri", "On joue à devine l'animal !"],
+    ["📝", "Petit bac", "Un mot avec la bonne lettre", "On joue au petit bac !"],
+    ["🤔", "Devinettes", "Énigmes à résoudre", "Pose-moi une devinette !"],
+    ["😂", "Blagues", "Rigolade garantie", "Raconte-moi une blague !"],
+    ["🕵️", "Personnage mystère", "Léo pense à quelqu'un", "On joue au personnage mystère, c'est toi qui penses à quelqu'un !"],
+    ["🔮", "Léo devine", "Pense à un personnage", "On joue au personnage mystère, c'est toi qui devines !"],
+    ["❓", "Quiz", "One Piece, foot, animaux…", "On fait un quiz !"],
+    ["🎵", "Mots qui riment", "Chacun son tour", "On joue aux mots qui riment !"],
+    ["🤐", "Mot interdit", "Fais deviner sans le dire", "On joue au mot interdit !"],
+    ["🤪", "Grimaces", "Léo fait des têtes", "Fais-moi une grimace !"]
+  ];
+  function gameListShow() {
+    const L = document.getElementById("gameList"); if (!L) return;
+    const grid = el("div", "glgrid");
+    LEO_JEUX.forEach(([e, n, d, say]) => {
+      const b = el("button", "glcard", ""); b.type = "button";
+      b.append(el("span", "gle", e), el("span", "gln", n), el("span", "gld", d));
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); gameListHide(); gameLaunch(say); });
+      grid.append(b);
+    });
+    const x = el("button", "glx", "✕"); x.type = "button"; x.addEventListener("click", gameListHide);
+    L.replaceChildren(el("div", "glhead", "🎮 À quoi on joue ?"), grid, x);
+    gameHide(); L.classList.add("show"); clearTimeout(LRT.glT); LRT.glT = setTimeout(gameListHide, 90e3);
+  }
+  setTimeout(() => { const b = document.getElementById("robotGames"); if (b) b.addEventListener("click", (e) => { e.stopPropagation(); gameListShow(); }); }, 0);
+  function gameListHide() { const L = document.getElementById("gameList"); if (L) L.classList.remove("show"); clearTimeout(LRT.glT); }
+  function gameLaunch(say) {
+    const S = LRT.S;
+    if (LRT.active && S && S.dcOpen) {
+      if (S.muted) rtUnmute(S);
+      rtSend({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: say }] } });
+      rob("robotHeard").textContent = "« " + say + " »"; rtLine(S, "PERSONNE", say + " (bouton jeux)");
+      if (S.respActive) { rtSend({ type: "response.cancel" }); if (S.leoSpeaking) rtSend({ type: "output_audio_buffer.clear" }); }
+      rtReply();
+    } else rtWake(say);
+  }
+  const GAME_ASK = /\b(quels? (sont les |genre de )?jeux|liste des jeux|a quoi (est ce qu )?on (peut |pourrait )?jou|tu connais (quels|des) jeux|on joue a quoi|quoi comme jeux?)\b/;
   async function rtFinishTools(calls, spoke) {
     const s = LRT.S;
     // v94 : une grimace accompagne la parole → on renvoie juste « ok », sans relancer Léo s'il a déjà parlé
-    const grims = calls.filter((c) => c.name === "grimace");
+    const grims = calls.filter((c) => c.name === "grimace" || (c.name === "ecran_jeu" && !/"liste"/.test(c.arguments || "")));   /* v144 : l'écran de jeu est instantané */
     if (grims.length) {
       const outs = await Promise.all(grims.map((c) => s.tools[c.call_id] || rtTool(c.name, c.arguments)));
       grims.forEach((c, k) => rtSend({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(outs[k]) } }));
-      calls = calls.filter((c) => c.name !== "grimace");
+      calls = calls.filter((c) => !grims.includes(c));
       if (!calls.length) { if (!spoke) rtReply(); else LRT.face = "listening"; return; }
     }
     // v86 : « se_taire » = la phrase n'était pas pour Léo (on se parle entre nous) → il ne dit rien
@@ -6344,6 +6476,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
           else { rtConfirm(B); rtReply(); }
         }
         if (tx) s.lastTx = { tx, at: Date.now() };   // v100
+        if (tx) { gameSecretCheck(tx); if (GAME_ASK.test(rtWords(tx).join(" "))) gameListShow(); }   /* v144 */
         if (s.tvItem && s.tvItem === ev.item_id) {   // v100
           s.tvItem = null; clearTimeout(s.replyTimer); s.replyTimer = null;
           if (tvAddressed(tx)) rtReply();
@@ -6387,7 +6520,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         break;
       case "response.output_audio_transcript.done": {
         const tx = String(ev.transcript || "").trim();
-        if (tx) { s.lastLeo = tx; rob("robotSub").textContent = tx; rtLine(s, "LÉO", tx); memTurn(s, tx); }
+        if (tx) { s.lastLeo = tx; rob("robotSub").textContent = tx; rtLine(s, "LÉO", tx); memTurn(s, tx); gameSecretCheck(tx); }
         break;
       }
       case "response.function_call_arguments.done":
@@ -6564,7 +6697,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
   }
   function rtStop(reason) {
     const s = LRT.S; if (!s) return;
-    liveCapStop(s); gameHide();
+    liveCapStop(s); gameHide(); gameListHide();
     LRT.S = null; LRT.active = false; LRT.face = "listening";
     try { memFlush(s, true); } catch {}   // v89 : dernier morceau à mémoriser (envoyé même si la page se ferme)
     try { rtLogSave(s, reason); } catch {}
