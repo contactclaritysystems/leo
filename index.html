@@ -525,7 +525,7 @@
     <button type="button" id="mNew" role="menuitem">📚 Nouveau sujet</button>
     <button type="button" id="mMic" role="menuitem">🎙️ Test du micro</button>
     <button type="button" id="mParent" role="menuitem">⚙️ Espace parent</button>
-    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v138</p>
+    <p style="margin:6px 12px 2px;color:#64748b;font-size:12px">Léo v139</p>
   </div>
   <button type="button" id="hfTap" aria-label="Allumer l'oreille de Léo"><span class="big">👆</span><span id="hfTapText">Touche l’écran une fois : ensuite, plus besoin de toucher !</span></button>
   <div id="earBadge" aria-hidden="true"></div>
@@ -735,7 +735,7 @@
           <button type="button" class="ptile" data-go="regles"><b>🛡️ Règles</b><span>Ce que Léo a le droit de faire</span></button>
           <button type="button" class="ptile" data-go="voix"><b>⚙️ Réglages</b><span>Voix, micro, mains libres</span></button>
         </div>
-        <p class="note" style="text-align:center">Léo v138</p>
+        <p class="note" style="text-align:center">Léo v139</p>
       </section>
       <section data-pane="agenda">
         <div class="card cal">
@@ -5938,10 +5938,10 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     }
     if (name === "agenda") {   // v128 : agenda familial (fonction leo-agenda)
       if (!memToken()) return { erreur: "iPad pas relié", consigne: "Dis que papa ou maman doit d'abord activer la mémoire dans l'Espace parent." };
-      const s = LRT.S, act = ["ajouter", "lister", "supprimer"].includes(a.action) ? a.action : "lister";
-      const body = { action: act, titre: String(a.titre || "").slice(0, 120), date: String(a.date || ""), heure: String(a.heure || ""), pour: String(a.pour || "").slice(0, 40), recurrence: a.recurrence || "aucune", rappel_minutes: Number(a.rappel_minutes ?? 15), jours: Number(a.jours) || 7 };
+      const s = LRT.S, act = ["ajouter", "lister", "supprimer", "modifier"].includes(a.action) ? a.action : "lister";
+      const body = { action: act, titre: String(a.titre || "").slice(0, 120), date: String(a.date || ""), heure: String(a.heure || ""), pour: String(a.pour || "").slice(0, 40), recurrence: a.recurrence || "aucune", rappel_minutes: Number(a.rappel_minutes ?? 15), jours: Number(a.jours) || 7, ancienne_date: String(a.ancienne_date || ""), nouveau_titre: String(a.nouveau_titre || "").slice(0, 120) };   // v139 : modifier
       if (s) { s.log.ag = (s.log.ag || 0) + 1; rtLine(s, "info", "Agenda : " + act + (body.titre ? " « " + body.titre + " »" : "") + (body.date ? " " + body.date : "") + (body.heure ? " " + body.heure : "")); }
-      try { const d = await agCall(body); return Object.assign(d, { consigne: act === "ajouter" ? "Confirme en UNE phrase : le titre, le jour, l'heure et pour qui." : act === "supprimer" ? "Confirme en une phrase ce que tu as enlevé." : (d.evenements && d.evenements.length ? "Résume en une ou deux phrases naturelles, dans l'ordre (le jour, l'heure, quoi, pour qui)." : "Dis qu'il n'y a rien de prévu sur cette période.") }); }
+      try { const d = await agCall(body); return Object.assign(d, { consigne: act === "ajouter" ? "Confirme en UNE phrase : le titre, le jour, l'heure et pour qui." : act === "modifier" ? "Confirme en UNE phrase ce qui a changé (« C'est changé : … »)." : act === "supprimer" ? "Confirme en une phrase ce que tu as enlevé." : (d.evenements && d.evenements.length ? "Résume en une ou deux phrases naturelles, dans l'ordre (le jour, l'heure, quoi, pour qui)." : "Dis qu'il n'y a rien de prévu sur cette période.") }); }
       catch (e) { return { erreur: e.message, consigne: "Ça n'a pas marché : explique simplement le problème en une phrase : " + e.message }; }
     }
     if (name === "internet") {   // v109 : recherche Internet / météo (fonction leo-web)
@@ -6304,10 +6304,20 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
         try { const r = await rtCall({ action: "ping", sid: s.sid }); if (r.stop && LRT.S === s) rtStop(r.reason === "durée maximale" ? "pause" : r.reason); } catch {}
       }, 15e3);
       s.limit = setTimeout(() => { if (LRT.S === s) rtStop("pause"); }, ((d.maxSec || 300) + 5) * 1e3);
+      // v139 : 15 s avant la fin, Léo l'annonce lui-même (fin des minutes du jour, ou simple pause)
+      const lastOfDay = d.dailyLeftSec != null && d.dailyLeftSec <= (d.maxSec || 300) + 10;
+      s.bye = setTimeout(() => {
+        if (LRT.S !== s || s.muted) return;
+        const t = lastOfDay ? "Tes minutes de parole du jour sont presque finies : dis gentiment, en UNE phrase, que tu as assez parlé pour aujourd'hui et qu'on se retrouve demain." : "La conversation va faire une petite pause : dis en UNE phrase courte que tu fais une petite pause et qu'il suffit de dire « Salut Léo » pour te réveiller.";
+        rtLine(s, "info", lastOfDay ? "Fin des minutes du jour annoncée" : "Pause annoncée");
+        rtSend({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: "NOTE DE LA PAGE : " + t }] } });
+        if (!s.respActive && !s.leoSpeaking) rtReply(); else s.agQueue = true;
+      }, Math.max(5, (d.maxSec || 300) - 15) * 1e3);
       setTimeout(() => { s.ready = true; }, 8000);
     } catch (e) {
       const m = e && e.name === "NotAllowedError" ? micHelp() : (e && e.message) || String(e);
       rtStop("erreur"); robotStatus("😕 " + m);
+      if (/Limite de minutes/i.test(m)) { try { const u = new SpeechSynthesisUtterance("J'ai assez parlé pour aujourd'hui ! On se retrouve demain."); u.lang = "fr-FR"; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {} }   // v139 : il le dit à voix haute
     }
   }
   function rtPrime() {   // v83 : son débloqué tout de suite (geste de l'enfant), avant la caméra
@@ -6375,7 +6385,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     LRT.S = null; LRT.active = false; LRT.face = "listening";
     try { memFlush(s, true); } catch {}   // v89 : dernier morceau à mémoriser (envoyé même si la page se ferme)
     try { rtLogSave(s, reason); } catch {}
-    clearInterval(s.ping); clearTimeout(s.limit); clearTimeout(s.replyTimer);
+    clearInterval(s.ping); clearTimeout(s.limit); clearTimeout(s.replyTimer); clearTimeout(s.bye);
     try { s.dc && s.dc.close(); } catch {}
     try { s.pc && s.pc.close(); } catch {}
     try { s.mic && s.mic.getTracks().forEach((t) => t.stop()); } catch {}
