@@ -5828,6 +5828,26 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       if (a.quand === "maintenant" || !a.quand) j.maintenant = { temperature_c: Math.round(C.temperature_2m), ressenti_c: Math.round(C.apparent_temperature), temps: rtWMO(C.weather_code), vent_kmh: Math.round(C.wind_speed_10m) };
       return j;
     }
+    if (name === "petit_bac") {   // v106 : petit bac — lettre / syllabe + catégorie tirées par la page, adaptées à l'âge, sans répétition
+      const s = LRT.S, nn = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+      const j = nn(a.joueur), pj = j ? profiles.find((x) => nn(x.name) === j || nn(x.name).startsWith(j)) : null;
+      const ages = j ? [pj ? Number(pj.age) || 9 : 9] : profiles.map((x) => Number(x.age) || 9);
+      const age = Math.min(...(ages.length ? ages : [Number((currentProfile() || {}).age) || 9]));
+      const used = LRT.bacUsed || (LRT.bacUsed = new Set());
+      const pick = (arr) => { const free = arr.filter((x) => !used.has(JSON.stringify(x))); const L = free.length ? free : arr; const x = L[Math.floor(Math.random() * L.length)]; used.add(JSON.stringify(x)); return x; };
+      let out;
+      if (age <= 6) {   // petit lecteur : une SYLLABE + catégorie très simple, avec des mots qui marchent vraiment
+        const x = pick(BAC_SYL);
+        out = { syllabe: x[1].toUpperCase(), categorie: x[0], exemples_secrets: x[2], consigne: "Joueur qui apprend à lire : demande « " + x[0] + " qui commence par le son « " + x[1] + " » ». Prononce bien le son. Ne donne pas les exemples secrets ; si besoin, aide avec un indice (« ça fait miaou… »)." };
+      } else {
+        const cats = BAC_CAT.filter((c) => age >= c[1]).map((c) => c[0]);
+        const lets = age < 12 ? "ABCDFGLMPRST".split("") : "ABCDEFGHIJLMNOPRSTV".split("");
+        const x = pick(cats.flatMap((c) => lets.map((l) => [c, l])));
+        out = { lettre: x[1], categorie: x[0], consigne: "Demande « " + x[0] + " qui commence par la lettre " + x[1] + " », puis 3, 2, 1, c'est parti, et attends." };
+      }
+      if (s) { s.log.bac = (s.log.bac || 0) + 1; rtLine(s, "info", "Petit bac : " + out.categorie + " / " + (out.lettre || out.syllabe) + (a.joueur ? " pour " + a.joueur : "")); }
+      return Object.assign({ ok: true, age_joueur: age }, out);
+    }
     if (name === "personnage") {   // v96
       const s = LRT.S, p = currentProfile() || { id: "?", age: 9 };
       if (s) { dvEnd(s); s.log.pm = (s.log.pm || 0) + 1; }
@@ -5884,6 +5904,9 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
     if (name === "se_souvenir") s.memT0 = performance.now();   // v89 : mesure recherche → voix
     s.tools[id] = rtTool(name, args).catch((e) => ({ erreur: (e && e.message) || String(e), consigne: "Dis simplement que tu n'arrives pas à avoir l'info pour l'instant." }));
   }
+  // v106 : petit bac — catégories [nom, âge mini] et syllabes pour les petits [catégorie, son, mots qui marchent]
+  const BAC_CAT = [["un fruit", 7], ["un légume", 7], ["un animal", 0], ["un prénom", 7], ["un objet de la maison", 7], ["un métier", 8], ["un pays", 8], ["une ville", 9], ["un sport", 8], ["un personnage de dessin animé", 7], ["un aliment", 7], ["un vêtement", 7], ["un instrument de musique", 9], ["un super-héros ou un méchant", 8], ["une marque", 12], ["un film", 12], ["une célébrité", 12]];
+  const BAC_SYL = [["un animal", "cha", "chat, chameau"], ["un animal", "la", "lapin"], ["un animal", "pa", "panda, papillon"], ["un animal", "mou", "mouton, mouche"], ["un animal", "co", "cochon, coq"], ["un animal", "sou", "souris"], ["un animal", "pi", "pingouin, pigeon"], ["un animal", "to", "tortue"], ["un animal", "li", "lion"], ["un animal", "che", "cheval, chèvre"], ["un animal", "gi", "girafe"], ["un animal", "ca", "canard, castor"], ["un fruit", "po", "pomme, poire"], ["un fruit", "ba", "banane"], ["un fruit", "fr", "fraise, framboise"], ["un fruit", "ce", "cerise"], ["un fruit", "a", "ananas, abricot"], ["un fruit", "ma", "mangue"], ["un fruit", "ki", "kiwi"], ["un fruit", "ci", "citron"], ["un fruit", "rai", "raisin"], ["un objet de la maison", "ta", "table, tapis"], ["un objet de la maison", "li", "lit, livre"], ["un objet de la maison", "bo", "bol, bouteille"], ["un objet de la maison", "ve", "verre"], ["un objet de la maison", "fo", "fourchette, four"], ["un personnage de dessin animé", "spi", "Spider-Man"], ["un personnage de dessin animé", "si", "Simba"], ["un personnage de dessin animé", "mi", "Minions, Mickey"], ["un personnage de dessin animé", "zo", "Zoro"], ["un personnage de dessin animé", "lu", "Luffy"]];
   async function rtFinishTools(calls, spoke) {
     const s = LRT.S;
     // v94 : une grimace accompagne la parole → on renvoie juste « ok », sans relancer Léo s'il a déjà parlé
@@ -6181,7 +6204,7 @@ Ne remplis que les champs utiles. "consignes" : quand l'enfant te demande de cha
       "Interruptions réussies : " + l.cut + " · bruits ignorés : " + l.ignored + " · Léo s'est tu (pas pour lui) : " + l.silent,
       "Longueur moyenne des réponses : " + (words.length ? (words.reduce((a, b) => a + b, 0) / words.length).toFixed(1) : "–") + " mots",
       "Outils : " + (l.tools.length ? l.tools.join(", ") : "aucun"),
-      "Personnage mystère : " + (l.pm || 0) + " · Télé : " + (l.tv || 0) + " commande(s), " + (l.tvIgn || 0) + " phrase(s) de musique ignorée(s), " + (l.tvBlk || 0) + " commande(s) bloquée(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
+      "Personnage mystère : " + (l.pm || 0) + " · Petit bac : " + (l.bac || 0) + " manche(s) · Télé : " + (l.tv || 0) + " commande(s), " + (l.tvIgn || 0) + " phrase(s) de musique ignorée(s), " + (l.tvBlk || 0) + " commande(s) bloquée(s) · " + "Grimaces : " + (l.grim || 0) + " · " +
       "Devinettes : " + (l.dvAsked ? l.dvAsked + " posée(s) · " + (l.dvOk || 0) + " trouvée(s) · " + (l.dvGiveUp || 0) + " langue au chat · " + (l.dvEcho || 0) + " répétition(s) ignorée(s)" : "aucune"),
       "Réveil : " + (l.wake ? "« Salut Léo » (local) reconnu " + l.wake.delay + " ms après la fin de la phrase, confiance " + l.wake.conf + (l.wakeRest ? " · suite comprise sur l'iPad : « " + l.wakeRest + " »" : " · pas de suite") : "toucher") + (SL && SL.info ? " · oreilles chargées en " + SL.info.loadMs + " ms" : "") + (SL && SL.err ? " · erreur oreilles : " + SL.err : "") + (SL ? (SL.auto ? " · démarrage AUTO sans toucher ✅" : SL.needTap ? " · toucher nécessaire au démarrage" : "") : ""),
       "Mémoire : " + (!l.mem ? "–" : l.mem.on ? l.mem.count + " souvenirs chargés en " + l.mem.ms + " ms" : "non chargée (" + (l.mem.err || (memToken() ? "désactivée" : "pas activée sur cet iPad")) + ")") + " · recherches de souvenir : " + l.memLat.length + (l.memLat.length ? " (du début de la recherche à la voix : médiane " + q(l.memLat, 0.5) + ")" : "") + " · morceaux envoyés à l'apprentissage : " + l.memSent,
